@@ -76,11 +76,15 @@ cargo run --release -- a.rs b.toml      # 多个标签页
 
 ### Fedora RPM
 
-仓库的 `dist/` 目录（以及 GitHub Release 附件）带有构建好的 RPM：
+从 [Releases](https://github.com/zhouzhinian/edit-gui/releases) 下载 RPM（本地执行 `make-rpm.sh`
+后也会出现在 `dist/`）：
 
 ```bash
-sudo dnf install dist/edit-gui-0.1.0-1.fc45.x86_64.rpm
+sudo dnf install ./edit-gui-0.1.0-1.fc45.x86_64.rpm
 ```
+
+包是用本地密钥之外的普通 `rpmbuild` 构建的、没有签名；如果 dnf 提示签名问题，可以
+`sudo rpm -ivh ./edit-gui-0.1.0-1.fc45.x86_64.rpm` 安装。
 
 安装后 `/usr/bin/edit-gui` 可用，应用菜单里也会出现「Edit GUI」。
 
