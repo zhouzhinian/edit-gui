@@ -5,6 +5,8 @@
 microsoft/edit 本身是终端里的 TUI 程序（很好用，但只能在终端里用）。这个项目保留了它的视觉语言
 ——深蓝色的菜单栏与状态栏、深色编辑区、DOS 风格的「关于」对话框——同时给你一个真正能双击打开的窗口。
 
+> Fedora 安装包：见 [Releases](https://github.com/zhouzhinian/edit-gui/releases)（`edit-gui-0.1.0-1.fc45.x86_64.rpm`）。
+
 ![主界面](docs/screenshot.png)
 
 ## 为什么不是给 edit 套个壳？
