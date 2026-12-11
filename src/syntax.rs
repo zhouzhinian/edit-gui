@@ -52,7 +52,16 @@ impl Language {
             "cargo.toml" | "cargo.lock" | "pyproject.toml" | "rust-toolchain.toml" => {
                 return Language::Toml;
             }
-            "makefile" | "dockerfile" | "license" | "readme" => return Language::PlainText,
+            "flake.lock" | "package-lock.lock" => return Language::Json,
+            "makefile" | "gnumakefile" | "dockerfile" | "containerfile" | "license" | "readme"
+            | ".gitignore" | ".dockerignore" | ".gitattributes" => return Language::PlainText,
+            // Dotfiles have no extension, so `.bashrc` would otherwise be plain text.
+            ".bashrc" | ".bash_profile" | ".bash_login" | ".bash_aliases" | ".bash_logout"
+            | ".profile" | ".zshrc" | ".zprofile" | ".zshenv" | ".zlogin" | ".zlogout"
+            | ".kshrc" | ".mkshrc" | ".envrc" | ".xinitrc" | ".xprofile" | ".xsession"
+            | "pkgbuild" | "apkbuild" => return Language::Shell,
+            ".gitconfig" | ".npmrc" | ".yarnrc" | ".editorconfig" | ".flake8" | ".inputrc"
+            | "setup.cfg" | "tox.ini" | "pytest.ini" | "mypy.ini" => return Language::Ini,
             _ => {}
         }
 
@@ -85,6 +94,18 @@ impl Language {
             "nix" => Language::Nix,
             _ => Language::PlainText,
         }
+    }
+
+    /// Pick a language for a buffer: file name first, then the `#!` line.
+    ///
+    /// Extension-less scripts (`.bashrc`, `configure`, a random `run` file) are
+    /// common enough that guessing from the shebang is worth it.
+    pub fn detect(path: Option<&Path>, text: &str) -> Self {
+        let by_name = path.map(Language::from_path).unwrap_or(Language::PlainText);
+        if by_name != Language::PlainText {
+            return by_name;
+        }
+        shebang_language(text).unwrap_or(Language::PlainText)
     }
 
     pub fn name(self) -> &'static str {
@@ -632,6 +653,34 @@ fn scan_raw_string(src: &str, mut i: usize) -> Option<usize> {
     let closing = format!("\"{}", "#".repeat(hashes));
     let end = src[i..].find(&closing)?;
     Some(i + end + closing.len())
+}
+
+/// Language hinted by a `#!/usr/bin/env <interpreter>` first line.
+fn shebang_language(text: &str) -> Option<Language> {
+    let first = text.lines().next()?.trim_end();
+    let rest = first.strip_prefix("#!")?.trim();
+    let mut words = rest.split_whitespace();
+    let mut program = words.next()?.rsplit('/').next()?;
+    if program == "env" {
+        program = words
+            .find(|word| !word.starts_with('-') && !word.contains('='))?
+            .rsplit('/')
+            .next()?;
+    }
+    Some(if program.starts_with("python") {
+        Language::Python
+    } else if program.starts_with("node") || matches!(program, "deno" | "bun") {
+        Language::JavaScript
+    } else if program.starts_with("lua") {
+        Language::Lua
+    } else if matches!(
+        program,
+        "sh" | "bash" | "zsh" | "ksh" | "mksh" | "dash" | "ash" | "fish"
+    ) {
+        Language::Shell
+    } else {
+        return None;
+    })
 }
 
 /// Keyword lookup. Kept as plain slices for zero setup cost.
@@ -1211,6 +1260,44 @@ mod tests {
         let lang = Language::from_path(Path::new("/tmp/file.zzz"));
         assert_eq!(lang, Language::PlainText);
         assert!(lex_tokens("hello world", lang).is_empty());
+    }
+
+    #[test]
+    fn dotfiles_and_scripts_are_recognised() {
+        for name in [".bashrc", ".zshrc", ".profile", ".bash_aliases", "PKGBUILD"] {
+            assert_eq!(Language::from_path(Path::new(name)), Language::Shell, "{name}");
+        }
+        assert_eq!(Language::from_path(Path::new(".gitconfig")), Language::Ini);
+        assert_eq!(Language::from_path(Path::new("flake.lock")), Language::Json);
+    }
+
+    #[test]
+    fn shebang_detection() {
+        assert_eq!(
+            Language::detect(None, "#!/usr/bin/env python3\nprint(1)\n"),
+            Language::Python
+        );
+        assert_eq!(
+            Language::detect(Some(Path::new("script")), "#!/bin/bash\necho hi\n"),
+            Language::Shell
+        );
+        assert_eq!(
+            Language::detect(
+                Some(Path::new("run")),
+                "#!/usr/bin/env -S node --experimental-modules\n"
+            ),
+            Language::JavaScript
+        );
+        assert_eq!(
+            Language::detect(Some(Path::new("x")), "#!/usr/bin/perl\nprint 1;\n"),
+            Language::PlainText
+        );
+        // A known extension still wins over the shebang.
+        assert_eq!(
+            Language::detect(Some(Path::new("a.md")), "#!/bin/bash\n# title\n"),
+            Language::Markdown
+        );
+        assert_eq!(Language::detect(None, "no shebang here"), Language::PlainText);
     }
 
     #[test]

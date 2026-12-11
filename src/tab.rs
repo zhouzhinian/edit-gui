@@ -98,7 +98,7 @@ impl Tab {
     pub fn open(id: u64, path: &Path) -> io::Result<Self> {
         let bytes = fs::read(path)?;
         let mut tab = Self::from_bytes(id, Some(path.to_path_buf()), &bytes)?;
-        tab.language = Language::from_path(path);
+        tab.language = Language::detect(Some(path), &tab.text);
         tab.modified_on_disk = fs::metadata(path).ok().and_then(|m| m.modified().ok());
         Ok(tab)
     }
@@ -113,10 +113,7 @@ impl Tab {
             )
         })?;
         let (text, line_ending) = normalize_newlines(raw);
-        let language = path
-            .as_deref()
-            .map(Language::from_path)
-            .unwrap_or(Language::PlainText);
+        let language = Language::detect(path.as_deref(), &text);
         Ok(Self {
             id,
             path,
@@ -564,6 +561,19 @@ mod tests {
     fn max_columns_counts_wide_chars() {
         let tab = tab_with("ab\n中文x\n\tz");
         assert_eq!(tab.max_columns(4), 5);
+    }
+
+    #[test]
+    fn dotfiles_get_shell_highlighting() {
+        let dir = std::env::temp_dir().join(format!("edit-gui-bashrc-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(".bashrc");
+        fs::write(&path, "if [ -f ~/.bashrc ]; then\n  export PATH=~/bin:$PATH\nfi\n").unwrap();
+
+        let tab = Tab::open(42, &path).unwrap();
+        assert_eq!(tab.language, Language::Shell);
+        assert!(!crate::syntax::tokenize(&tab.text, tab.language).is_empty());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           edit-gui
-Version:        0.3.3
+Version:        0.3.4
 Release:        1%{?dist}
 Summary:        Native GUI text editor inspired by Microsoft Edit
 
@@ -80,6 +80,10 @@ done
 %{_metainfodir}/%{name}.metainfo.xml
 
 %changelog
+* Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.3.4-1
+- Recognise dotfiles (.bashrc, .zshrc, .profile, PKGBUILD, ...) and scripts by
+  their #! line, instead of opening them as plain text
+
 * Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.3.3-1
 - Ship a scalable SVG icon and a /usr/share/pixmaps fallback, so launchers that
   do not resolve hicolor theme icons (fuzzel and friends) still find it

@@ -31,7 +31,8 @@ edit 是一个完整的终端应用，并没有对外提供可复用的 GUI 组�
 
 ### 语法高亮
 
-两种引擎，按扩展名自动选择：
+两种引擎，自动选择语言：先看扩展名，再看文件名（`.bashrc`、`.zshrc`、`PKGBUILD` 这类无后缀文件），
+最后读脚本的 `#!` 行（`#!/usr/bin/env python3` → Python）。
 
 - **tree-sitter 语法树高亮**：Rust、Python、JavaScript、JSON、TOML、C、Go、KDL、Nix。
   真正的语法树，所以字符串里的 `//`、嵌套注释、多行结构都不会判断错。
