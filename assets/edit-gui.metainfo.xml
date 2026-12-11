@@ -50,6 +50,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.3.1" date="2026-12-12">
+      <description>
+        <p>File picker: Ctrl+H shows dotfiles, and typed paths expand a leading ~.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-12">
       <description>
         <p>Tree-sitter highlighting for KDL and Nix.</p>

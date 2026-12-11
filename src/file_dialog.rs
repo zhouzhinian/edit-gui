@@ -7,7 +7,8 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{
-    Align, Context, CursorIcon, Key, Layout, ScrollArea, Sense, Ui, Vec2, Window,
+    Align, Context, CursorIcon, Key, Layout, Modifiers, RichText, ScrollArea, Sense, Ui, Vec2,
+    Window,
 };
 
 use crate::fonts;
@@ -38,6 +39,8 @@ pub struct FileDialog {
     entries: Vec<Entry>,
     pub selected: Option<usize>,
     pub file_name: String,
+    /// Show entries whose name starts with a dot (Ctrl+H).
+    pub show_hidden: bool,
     pub error: Option<String>,
     path_input: String,
     confirm_overwrite: Option<PathBuf>,
@@ -52,6 +55,7 @@ impl FileDialog {
             entries: Vec::new(),
             selected: None,
             file_name,
+            show_hidden: false,
             error: None,
             path_input: dir.display().to_string(),
             confirm_overwrite: None,
@@ -61,9 +65,31 @@ impl FileDialog {
         dialog
     }
 
+    /// Start with hidden entries shown (or not), remembering the caller's
+    /// preference from the settings file.
+    pub fn with_show_hidden(mut self, show: bool) -> Self {
+        if show != self.show_hidden {
+            self.show_hidden = show;
+            self.refresh();
+        }
+        self
+    }
+
+    fn toggle_hidden(&mut self) {
+        self.show_hidden = !self.show_hidden;
+        let keep = self
+            .selected
+            .and_then(|index| self.entries.get(index))
+            .map(|entry| entry.name.clone());
+        self.refresh();
+        if let Some(name) = keep {
+            self.selected = self.entries.iter().position(|entry| entry.name == name);
+        }
+    }
+
     fn refresh(&mut self) {
         self.path_input = self.dir.display().to_string();
-        match read_dir_entries(&self.dir) {
+        match read_dir_entries(&self.dir, self.show_hidden) {
             Ok(entries) => {
                 self.entries = entries;
                 self.error = None;
@@ -98,10 +124,11 @@ impl FileDialog {
         } else {
             name.to_owned()
         };
-        let candidate = if Path::new(&name).is_absolute() {
-            PathBuf::from(&name)
+        let expanded = expand_tilde(&name);
+        let candidate = if expanded.is_absolute() {
+            expanded
         } else {
-            self.dir.join(&name)
+            self.dir.join(expanded)
         };
         Some(candidate)
     }
@@ -118,6 +145,11 @@ impl FileDialog {
         };
         let mut outcome = None;
         let mut close_requested = false;
+
+        // Ctrl+H toggles dotfiles, like most file managers.
+        if ctx.input_mut(|input| input.consume_key(Modifiers::CTRL, Key::H)) {
+            self.toggle_hidden();
+        }
 
         Window::new(title)
             .open(open)
@@ -140,6 +172,20 @@ impl FileDialog {
                     if ui.button("⟳ 刷新").clicked() {
                         self.refresh();
                     }
+                    let hidden_color = if self.show_hidden {
+                        pal.accent
+                    } else {
+                        pal.panel_fg
+                    };
+                    let toggle = ui.add(eframe::egui::Button::new(
+                        RichText::new("显示隐藏").size(12.6).color(hidden_color),
+                    ));
+                    if toggle
+                        .on_hover_text("显示以 . 开头的文件与目录 (Ctrl+H)")
+                        .clicked()
+                    {
+                        self.toggle_hidden();
+                    }
                     ui.add_space(4.0);
                     ui.scope(|ui| {
                         ui.set_max_width((ui.available_width() - 8.0).max(120.0));
@@ -149,7 +195,7 @@ impl FileDialog {
                                 .hint_text("路径"),
                         );
                         if response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                            self.navigate(PathBuf::from(self.path_input.trim()));
+                            self.navigate(expand_tilde(&self.path_input));
                         }
                     });
                 });
@@ -352,6 +398,18 @@ fn centered(ctx: &Context, size: Vec2) -> eframe::egui::Pos2 {
     )
 }
 
+/// Expand a leading `~` so paths typed into the path field work.
+pub fn expand_tilde(input: &str) -> PathBuf {
+    let trimmed = input.trim();
+    if trimmed == "~" {
+        return home_dir();
+    }
+    if let Some(rest) = trimmed.strip_prefix("~/") {
+        return home_dir().join(rest);
+    }
+    PathBuf::from(trimmed)
+}
+
 pub fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;
@@ -368,12 +426,12 @@ pub fn human_size(bytes: u64) -> String {
 }
 
 /// Read a directory, directories first, then files, both case-insensitively sorted.
-pub fn read_dir_entries(dir: &Path) -> std::io::Result<Vec<Entry>> {
+pub fn read_dir_entries(dir: &Path, show_hidden: bool) -> std::io::Result<Vec<Entry>> {
     let mut entries = Vec::new();
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
+        if !show_hidden && name.starts_with('.') {
             continue;
         }
         let metadata = entry.metadata().ok();
@@ -423,15 +481,51 @@ mod tests {
     }
 
     #[test]
-    fn hidden_files_are_skipped() {
+    fn hidden_files_are_hidden_by_default() {
         let dir = std::env::temp_dir().join(format!("edit-gui-fd-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".config")).unwrap();
+        std::fs::write(dir.join(".hidden"), b"x").unwrap();
+        std::fs::write(dir.join("shown.txt"), b"x").unwrap();
+
+        let entries = read_dir_entries(&dir, false).unwrap();
+        assert!(entries.iter().all(|e| !e.name.starts_with('.')));
+        assert!(entries.iter().any(|e| e.name == "shown.txt"));
+
+        let entries = read_dir_entries(&dir, true).unwrap();
+        assert!(entries.iter().any(|e| e.name == ".hidden"));
+        assert!(entries.iter().any(|e| e.name == ".config" && e.is_dir));
+        // Hidden directories sort with the other directories.
+        assert!(entries[0].is_dir);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn toggling_hidden_refreshes_the_listing() {
+        let dir = std::env::temp_dir().join(format!("edit-gui-fd-toggle-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(".hidden"), b"x").unwrap();
         std::fs::write(dir.join("shown.txt"), b"x").unwrap();
-        let entries = read_dir_entries(&dir).unwrap();
-        assert!(entries.iter().all(|e| !e.name.starts_with('.')));
-        assert!(entries.iter().any(|e| e.name == "shown.txt"));
+
+        let mut dialog = FileDialog::new(Mode::Open, dir.clone(), String::new());
+        assert!(!dialog.show_hidden);
+        assert!(dialog.entries.iter().all(|e| !e.name.starts_with('.')));
+
+        dialog.toggle_hidden();
+        assert!(dialog.show_hidden);
+        assert!(dialog.entries.iter().any(|e| e.name == ".hidden"));
+
+        dialog.toggle_hidden();
+        assert!(!dialog.show_hidden);
+        assert!(dialog.entries.iter().all(|e| !e.name.starts_with('.')));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tilde_is_expanded() {
+        assert_eq!(expand_tilde("~"), home_dir());
+        assert_eq!(expand_tilde("~/x/y"), home_dir().join("x/y"));
+        assert_eq!(expand_tilde(" /tmp/z "), PathBuf::from("/tmp/z"));
+        assert_eq!(expand_tilde("rel/path"), PathBuf::from("rel/path"));
     }
 
     #[test]

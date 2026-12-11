@@ -102,6 +102,7 @@ pub struct LaunchOptions {
     pub light: bool,
     pub show_completion: bool,
     pub show_multi: bool,
+    pub show_hidden: bool,
 }
 
 impl Default for LaunchOptions {
@@ -120,6 +121,7 @@ impl Default for LaunchOptions {
             light: false,
             show_completion: false,
             show_multi: false,
+            show_hidden: false,
         }
     }
 }
@@ -245,11 +247,10 @@ impl EditApp {
         }
         if opts.open_file_dialog {
             let dir = app.settings.last_dir.clone();
-            app.dialog = Dialog::File(Box::new(FileDialog::new(
-                DialogMode::Open,
-                dir,
-                String::new(),
-            )));
+            app.dialog = Dialog::File(Box::new(
+                FileDialog::new(DialogMode::Open, dir, String::new())
+                    .with_show_hidden(app.settings.show_hidden || opts.show_hidden),
+            ));
         }
         app
     }
@@ -383,7 +384,10 @@ impl EditApp {
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
                 .unwrap_or_else(|| format!("{}.txt", tab.title()));
             self.save_target = Some(tab.id);
-            self.dialog = Dialog::File(Box::new(FileDialog::new(DialogMode::Save, dir, name)));
+            self.dialog = Dialog::File(Box::new(
+                FileDialog::new(DialogMode::Save, dir, name)
+                    .with_show_hidden(self.settings.show_hidden),
+            ));
             return;
         }
         self.write_active();
@@ -1131,11 +1135,10 @@ impl EditApp {
             Action::NewTab => self.new_tab(),
             Action::OpenDialog => {
                 let dir = self.settings.last_dir.clone();
-                self.dialog = Dialog::File(Box::new(FileDialog::new(
-                    DialogMode::Open,
-                    dir,
-                    String::new(),
-                )));
+                self.dialog = Dialog::File(Box::new(
+                    FileDialog::new(DialogMode::Open, dir, String::new())
+                        .with_show_hidden(self.settings.show_hidden),
+                ));
             }
             Action::OpenPath(path) => self.open_path(path, true),
             Action::Save => self.save_active(false),
@@ -2138,6 +2141,10 @@ impl EditApp {
                 let mut open = true;
                 let save = matches!(file.mode, DialogMode::Save);
                 let outcome = file.show(ctx, pal, &mut open);
+                if file.show_hidden != self.settings.show_hidden {
+                    self.settings.show_hidden = file.show_hidden;
+                    self.settings.save();
+                }
                 match outcome {
                     Some(DialogOutcome::Cancelled) => {}
                     Some(DialogOutcome::Chosen(path)) => {
@@ -2696,6 +2703,7 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+Shift+L", "选中所有匹配"),
     ("Ctrl+Space", "触发单词补全"),
     ("Esc", "清除多光标 / 关闭查找"),
+    ("Ctrl+H（文件对话框内）", "显示 / 隐藏点文件"),
     ("Ctrl+F", "查找"),
     ("Ctrl+H", "查找并替换"),
     ("F3 / Shift+F3", "下一个 / 上一个匹配"),
