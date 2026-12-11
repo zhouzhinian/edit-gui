@@ -14,6 +14,7 @@ pub struct Settings {
     pub font_size: f32,
     pub word_wrap: bool,
     pub line_numbers: bool,
+    pub autocomplete: bool,
     pub tab_width: usize,
     pub recent: Vec<PathBuf>,
     pub last_dir: PathBuf,
@@ -26,6 +27,7 @@ impl Default for Settings {
             font_size: 15.0,
             word_wrap: false,
             line_numbers: true,
+            autocomplete: true,
             tab_width: 4,
             recent: Vec::new(),
             last_dir: home_dir(),
@@ -78,6 +80,7 @@ impl Settings {
                 }
                 "word_wrap" => settings.word_wrap = value == "true",
                 "line_numbers" => settings.line_numbers = value == "true",
+                "autocomplete" => settings.autocomplete = value == "true",
                 "tab_width" => {
                     if let Ok(width) = value.parse::<usize>() {
                         settings.tab_width = width.clamp(1, 16);
@@ -108,6 +111,7 @@ impl Settings {
         out.push_str(&format!("font_size={}\n", self.font_size));
         out.push_str(&format!("word_wrap={}\n", self.word_wrap));
         out.push_str(&format!("line_numbers={}\n", self.line_numbers));
+        out.push_str(&format!("autocomplete={}\n", self.autocomplete));
         out.push_str(&format!("tab_width={}\n", self.tab_width));
         out.push_str(&format!("last_dir={}\n", escape(&self.last_dir)));
         for path in &self.recent {

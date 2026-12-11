@@ -16,6 +16,7 @@
 mod about;
 mod app;
 mod clipboard;
+mod completion;
 mod file_dialog;
 mod find;
 mod fonts;
@@ -24,6 +25,7 @@ mod settings;
 mod syntax;
 mod tab;
 mod theme;
+mod treesitter;
 
 use std::path::PathBuf;
 
@@ -87,6 +89,8 @@ fn parse_args() -> (LaunchOptions, bool) {
             Some("--about") => opts.about = true,
             Some("--shortcuts") => opts.shortcuts = true,
             Some("--wrap") => opts.wrap = true,
+            Some("--show-completion") => opts.show_completion = true,
+            Some("--show-multi") => opts.show_multi = true,
             Some("--light") => opts.light = true,
             Some("--dark") => opts.light = false,
             Some("--find") => opts.open_find = true,
@@ -141,6 +145,8 @@ fn print_help() {
            --about               启动时打开“关于”对话框\n      \
            --shortcuts           启动时打开快捷键对话框\n      \
            --wrap                启动时开启自动换行\n      \
+           --show-completion     截图用：打开补全弹窗\n      \
+           --show-multi          截图用：演示多光标选择\n      \
            --light / --dark      指定主题\n      \
            --find                启动时打开查找栏\n      \
            --replace             启动时打开查找替换栏\n      \

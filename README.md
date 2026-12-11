@@ -20,7 +20,9 @@ edit 是一个完整的终端应用，并没有对外提供可复用的 GUI 组�
 | 区域 | 能力 |
 | --- | --- |
 | 标签页 | 多标签、未保存圆点、中键关闭、`+` 新建、双击空白处新建 |
-| 编辑 | 行号、当前行高亮、语法高亮、自动换行开关、字号缩放、撤销/重做 |
+| 编辑 | 行号、当前行高亮、自动换行开关、字号缩放、撤销/重做 |
+| 补全 | 输入两个字符后自动弹出候选，或 `Ctrl+Space` 手动触发；候选取自当前缓冲区 |
+| 多光标 | `Ctrl+D` 在下一个匹配处加选区、`Ctrl+Shift+L` 选中全部匹配，此时输入会同时改掉所有选区 |
 | 文件 | 新建/打开/保存/另存为/重新加载、最近打开、拖放文件、原子写入 |
 | 编码 | 自动识别 CRLF / CR / LF 并在保存时还原，保留 UTF-8 BOM，拒绝非法 UTF-8 |
 | 查找 | 增量查找、区分大小写、全词匹配、匹配计数、命中项内联高亮、替换/全部替换 |
@@ -29,9 +31,12 @@ edit 是一个完整的终端应用，并没有对外提供可复用的 GUI 组�
 
 ### 语法高亮
 
-Rust、Python、JavaScript、TypeScript、JSON、TOML、YAML、Markdown、C、C++、C#、Go、Java、
-Shell、SQL、Lua、HTML、CSS、INI —— 共 19 种，按扩展名自动识别。词法级高亮，支持块注释、
-多行字符串、Rust 原始字符串 / 宏 / 属性、JSON 键、TOML 段、Markdown 标题与围栏代码块。
+两种引擎，按扩展名自动选择：
+
+- **tree-sitter 语法树高亮**：Rust、Python、JavaScript、JSON、TOML、C、Go。
+  真正的语法树，所以字符串里的 `//`、嵌套注释、多行结构都不会判断错。
+- **内置词法器**：TypeScript、YAML、Markdown、C++、C#、Java、Shell、SQL、Lua、HTML、CSS、INI。
+  单遍扫描，支持块注释、多行字符串、Rust 原始字符串、JSON 键、TOML 段、Markdown 标题与围栏代码块。
 
 ## 快捷键
 
@@ -41,6 +46,10 @@ Shell、SQL、Lua、HTML、CSS、INI —— 共 19 种，按扩展名自动识�
 | `Ctrl+O` | 打开 | `Ctrl+Y` / `Ctrl+Shift+Z` | 重做 |
 | `Ctrl+S` | 保存 | `Ctrl+X/C/V` | 剪切/复制/粘贴 |
 | `Ctrl+Shift+S` | 另存为 | `Ctrl+A` | 全选 |
+| `Ctrl+D` | 下一个匹配处加光标 |
+| `Ctrl+Shift+L` | 选中所有匹配 |
+| `Ctrl+Space` | 触发单词补全 |
+| `Esc` | 清除多光标 / 关闭查找 |
 | `Ctrl+W` | 关闭标签页 | `Ctrl+F` / `Ctrl+H` | 查找 / 替换 |
 | `Ctrl+Q` | 退出 | `F3` / `Shift+F3` | 下一个 / 上一个匹配 |
 | `Ctrl+Tab` | 下一个标签页 | `Ctrl+G` | 转到行 |
@@ -126,6 +135,10 @@ edit-gui [选项] [文件...]
 | --- | --- |
 | ![查找](docs/screenshot-find.png) | ![浅色](docs/screenshot-light.png) |
 
+| 单词补全 | 多光标 |
+| --- | --- |
+| ![补全](docs/screenshot-completion.png) | ![多光标](docs/screenshot-multi.png) |
+
 ![关于](docs/screenshot-about.png)
 
 ## 代码结构
@@ -134,7 +147,9 @@ edit-gui [选项] [文件...]
 src/main.rs        命令行参数、窗口选项、eframe 启动
 src/app.rs         全部 UI：标签栏、菜单栏、编辑区、状态栏、对话框、快捷键
 src/tab.rs         一个打开的文件：文本、脏标记、撤销栈、行列换算、原子保存
-src/syntax.rs      词法器 + LayoutJob 构建（语法着色与查找高亮都在这里合成）
+src/syntax.rs      词法器 + LayoutJob 构建（语法着色、查找高亮、多光标高亮都在这里合成）
+src/treesitter.rs  tree-sitter 语法树高亮（7 种语言，按节点类型着色）
+src/completion.rs  单词补全候选与 Ctrl+D 的单词/匹配查找
 src/find.rs        查找/替换（区分大小写、全词、Unicode 偏移）
 src/theme.rs       深/浅两套配色 + egui 样式
 src/fonts.rs       系统字体探测（等宽 + CJK 回退）与字号设置
@@ -165,6 +180,10 @@ install.sh                装机脚本（二进制 + 菜单项 + 图标）
 - **字体是探测出来的**：启动时扫描系统字体目录，优先 JetBrains Mono / Maple Mono / Iosevka 等，
   再挂一个 CJK 等宽字体做回退，中文路径和中文内容都不会出现豆腐块。
 - **不依赖系统对话框**，所以没有 GTK / portal 依赖，最小化的 Wayland 会话也能跑。
+- **补全不需要语言服务器**：候选直接来自当前缓冲区的标识符（按出现频率排序），所以任何语言、
+  任何文件都能用；配合 `Ctrl+Space` 手动触发。
+- **多光标是“多选区”实现**：`Ctrl+D` / `Ctrl+Shift+L` 收集若干区间，之后的输入、退格、删除、
+  回车会一次性作用到所有区间上，并且每个区间都有独立的高亮。
 
 ## 已知限制
 

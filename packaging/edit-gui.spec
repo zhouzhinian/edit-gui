@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           edit-gui
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Native GUI text editor inspired by Microsoft Edit
 
@@ -64,5 +64,10 @@ install -Dpm 0644 assets/%{name}.metainfo.xml %{buildroot}%{_metainfodir}/%{name
 %{_metainfodir}/%{name}.metainfo.xml
 
 %changelog
+* Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.2.0-1
+- Tree-sitter highlighting for Rust, Python, JavaScript, JSON, TOML, C and Go
+- Word completion popup (Ctrl+Space, automatic while typing)
+- Multi-selection editing (Ctrl+D, Ctrl+Shift+L) with batch typing
+
 * Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.1.0-1
 - Initial package: tabs, syntax highlighting, find/replace, themes, atomic saves

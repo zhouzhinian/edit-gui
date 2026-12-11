@@ -55,6 +55,8 @@ pub struct Tab {
     /// Cursor and selection in *char* indices, mirroring egui's text cursor.
     pub cursor: usize,
     pub selection: Option<(usize, usize)>,
+    /// Extra selections for Ctrl+D style multi-cursor editing (byte ranges).
+    pub multi: Vec<std::ops::Range<usize>>,
     pub modified_on_disk: Option<SystemTime>,
 
     undo: Vec<Snapshot>,
@@ -81,6 +83,7 @@ impl Tab {
             label: None,
             cursor: 0,
             selection: None,
+            multi: Vec::new(),
             modified_on_disk: None,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -126,6 +129,7 @@ impl Tab {
             label: None,
             cursor: 0,
             selection: None,
+            multi: Vec::new(),
             modified_on_disk: None,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -377,6 +381,7 @@ impl Tab {
         self.touch_text();
         self.cursor = self.cursor.min(self.char_count());
         self.selection = None;
+        self.multi.clear();
         Ok(())
     }
 }

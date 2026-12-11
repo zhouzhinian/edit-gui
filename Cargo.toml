@@ -1,6 +1,6 @@
 [package]
 name = "edit-gui"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "A native GUI text editor with the soul of Microsoft Edit"
 license = "MIT"
@@ -16,6 +16,14 @@ eframe = { version = "0.38.0", default-features = false, features = [
     "x11",
 ] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+tree-sitter = "0.25"
+tree-sitter-rust = "0.24"
+tree-sitter-python = "0.23"
+tree-sitter-javascript = "0.23"
+tree-sitter-json = "0.24"
+tree-sitter-toml-ng = "0.7"
+tree-sitter-c = "0.24"
+tree-sitter-go = "0.23"
 
 [profile.release]
 opt-level = "s"

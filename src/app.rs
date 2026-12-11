@@ -18,6 +18,7 @@ use eframe::egui::{
 };
 
 use crate::about;
+use crate::completion;
 use crate::file_dialog::{FileDialog, Mode as DialogMode, Outcome as DialogOutcome};
 use crate::find::{self, FindOptions};
 use crate::fonts;
@@ -50,6 +51,11 @@ enum Action {
     Copy,
     Paste,
     SelectAll,
+    Complete,
+    AcceptCompletion(String),
+    AddCursor,
+    SelectAllOccurrences,
+    ToggleAutocomplete,
     Find { replace: bool },
     FindNext,
     FindPrev,
@@ -94,6 +100,8 @@ pub struct LaunchOptions {
     pub shortcuts: bool,
     pub wrap: bool,
     pub light: bool,
+    pub show_completion: bool,
+    pub show_multi: bool,
 }
 
 impl Default for LaunchOptions {
@@ -110,6 +118,8 @@ impl Default for LaunchOptions {
             shortcuts: false,
             wrap: false,
             light: false,
+            show_completion: false,
+            show_multi: false,
         }
     }
 }
@@ -141,6 +151,9 @@ pub struct EditApp {
     goto_input: String,
     /// Tab that a pending Save-As dialog belongs to.
     save_target: Option<u64>,
+    completion: CompletionState,
+    last_typed: Option<String>,
+    pending_completion: bool,
 
     focus_editor: bool,
     scroll_to_char: Option<usize>,
@@ -189,6 +202,9 @@ impl EditApp {
             goto_open: false,
             goto_input: String::new(),
             save_target: None,
+            completion: CompletionState::default(),
+            last_typed: None,
+            pending_completion: false,
             focus_editor: true,
             scroll_to_char: None,
             started: Instant::now(),
@@ -216,6 +232,9 @@ impl EditApp {
                 let ctx = cc.egui_ctx.clone();
                 app.jump_to_match(index, &ctx);
             }
+        }
+        if opts.show_completion || opts.show_multi {
+            app.prepare_demo_state(&cc.egui_ctx, opts.show_completion, opts.show_multi);
         }
         app.about_open = opts.about;
         app.shortcuts_open = opts.shortcuts;
@@ -762,6 +781,342 @@ impl EditApp {
         }
     }
 
+
+    // ------------------------------------------------- completion & cursors
+
+    /// Seed a demo buffer with multiple selections / a completion prefix, so
+    /// screenshots can show those states without interactive input.
+    fn prepare_demo_state(&mut self, ctx: &Context, completion: bool, multi: bool) {
+        let Some(tab) = self.tabs.get_mut(0) else {
+            return;
+        };
+        let id = editor_id(tab.id);
+        let needle = "counts";
+        let occurrences = find::find_all(
+            &tab.text,
+            needle,
+            FindOptions {
+                case_sensitive: true,
+                whole_word: true,
+            },
+        );
+        if multi && occurrences.len() > 1 {
+            tab.multi = occurrences.clone();
+            if let Some(first) = occurrences.first() {
+                tab.cursor = tab::char_of_byte(&tab.text, first.end);
+                let start = tab::char_of_byte(&tab.text, first.start);
+                let end = tab::char_of_byte(&tab.text, first.end);
+                tab.selection = Some((start, end));
+                select_range(ctx, id, &tab.text, first.start, first.end);
+            }
+        }
+        if completion
+            && let Some(offset) = tab.text.find("let mut counts")
+        {
+            let base = offset + "let mut co".len();
+            tab.cursor = tab.text[..base].chars().count();
+            tab.selection = None;
+            apply_cursor(ctx, id, tab.cursor);
+            self.pending_completion = true;
+        }
+    }
+
+    fn trigger_completion(&mut self) {
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
+        let (start, prefix) = completion::word_prefix_at(&tab.text, tab.cursor);
+        self.open_completion(start, prefix);
+    }
+
+    fn open_completion(&mut self, prefix_start: usize, prefix: String) {
+        if self.started.elapsed().as_secs_f64() < self.completion.suppress_until {
+            return;
+        }
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
+        let words = completion::collect_words(&tab.text);
+        let items = completion::candidates(&words, &prefix, 40);
+        if items.is_empty() {
+            self.completion.close();
+            return;
+        }
+        let selected = self.completion.selected.min(items.len() - 1);
+        self.completion.open = true;
+        self.completion.prefix = prefix;
+        self.completion.prefix_start = prefix_start;
+        self.completion.items = items;
+        self.completion.selected = selected;
+    }
+
+    fn accept_completion(&mut self, ctx: &Context, item: String) {
+        let start = self.completion.prefix_start;
+        let end = self
+            .tabs
+            .get(self.active)
+            .map(|tab| tab.cursor)
+            .unwrap_or(start);
+        if end < start {
+            return;
+        }
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        let id = editor_id(tab.id);
+        let mut state = TextEdit::load_state(ctx, id).unwrap_or_default();
+        state
+            .cursor
+            .set_char_range(Some(CCursorRange::two(CCursor::new(start), CCursor::new(end))));
+        TextEdit::store_state(ctx, id, state);
+        self.insert_text(ctx, &item);
+        self.completion.close();
+        self.completion.suppress_until = self.started.elapsed().as_secs_f64() + 0.4;
+    }
+
+    fn add_cursor(&mut self, ctx: &Context) {
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        let id = editor_id(tab.id);
+        if tab.multi.is_empty() {
+            let state = TextEdit::load_state(ctx, id).unwrap_or_default();
+            let from_selection = selection_chars(&state)
+                .filter(|(start, end)| start != end)
+                .map(|(start, end)| {
+                    tab::byte_of_char(&tab.text, start)..tab::byte_of_char(&tab.text, end)
+                });
+            let range =
+                from_selection.or_else(|| completion::word_range_at(&tab.text, tab.cursor));
+            let Some(range) = range else {
+                return;
+            };
+            tab.multi = vec![range.clone()];
+            select_range(ctx, id, &tab.text, range.start, range.end);
+            return;
+        }
+        let needle = tab.text[tab.multi[0].clone()].to_owned();
+        let from = tab.multi.last().map(|range| range.end).unwrap_or(0);
+        if let Some(range) = completion::next_occurrence(&tab.text, &needle, from)
+            && !tab.multi.iter().any(|existing| existing.start == range.start)
+        {
+            tab.multi.push(range.clone());
+            tab.multi.sort_by_key(|range| range.start);
+            select_range(ctx, id, &tab.text, range.start, range.end);
+        }
+    }
+
+    fn select_all_occurrences(&mut self, ctx: &Context) {
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        let id = editor_id(tab.id);
+        let state = TextEdit::load_state(ctx, id).unwrap_or_default();
+        let from_selection = selection_chars(&state)
+            .filter(|(start, end)| start != end)
+            .map(|(start, end)| {
+                tab::byte_of_char(&tab.text, start)..tab::byte_of_char(&tab.text, end)
+            });
+        let Some(range) =
+            from_selection.or_else(|| completion::word_range_at(&tab.text, tab.cursor))
+        else {
+            return;
+        };
+        let needle = tab.text[range].to_owned();
+        if needle.is_empty() {
+            return;
+        }
+        let all = find::find_all(
+            &tab.text,
+            &needle,
+            FindOptions {
+                case_sensitive: true,
+                whole_word: false,
+            },
+        );
+        if all.is_empty() {
+            return;
+        }
+        tab.multi = all.clone();
+        if let Some(last) = all.last() {
+            select_range(ctx, id, &tab.text, last.start, last.end);
+        }
+    }
+
+    /// Apply one keystroke to every selection.
+    fn multi_edit_step(&mut self, ctx: &Context) {
+        let mut insert = String::new();
+        let mut backspaces = 0usize;
+        let mut deletes = 0usize;
+        let mut escape = false;
+        let mut other_key = false;
+
+        ctx.input(|input| {
+            for event in &input.events {
+                match event {
+                    egui::Event::Text(text) => insert.push_str(text),
+                    egui::Event::Paste(text) => insert.push_str(text),
+                    egui::Event::Key {
+                        key, pressed: true, ..
+                    } => match key {
+                        Key::Backspace => backspaces += 1,
+                        Key::Delete => deletes += 1,
+                        Key::Enter => insert.push('\n'),
+                        Key::Escape => escape = true,
+                        _ => other_key = true,
+                    },
+                    _ => {}
+                }
+            }
+        });
+
+        if escape {
+            ctx.input_mut(|input| {
+                input
+                    .events
+                    .retain(|event| !matches!(event, egui::Event::Key { key: Key::Escape, pressed: true, .. }));
+            });
+            if let Some(tab) = self.tabs.get_mut(self.active) {
+                tab.multi.clear();
+            }
+            return;
+        }
+
+        if !insert.is_empty() || backspaces > 0 || deletes > 0 {
+            ctx.input_mut(|input| {
+                input.events.retain(|event| {
+                    !matches!(
+                        event,
+                        egui::Event::Text(_)
+                            | egui::Event::Paste(_)
+                            | egui::Event::Key {
+                                key: Key::Backspace | Key::Delete | Key::Enter,
+                                pressed: true,
+                                ..
+                            }
+                    )
+                });
+            });
+            for _ in 0..backspaces {
+                self.apply_multi_edit(ctx, MultiEdit::Backspace);
+            }
+            for _ in 0..deletes {
+                self.apply_multi_edit(ctx, MultiEdit::Delete);
+            }
+            if !insert.is_empty() {
+                self.apply_multi_edit(ctx, MultiEdit::Insert(insert));
+            }
+            return;
+        }
+
+        if other_key {
+            if let Some(tab) = self.tabs.get_mut(self.active) {
+                tab.multi.clear();
+            }
+        }
+    }
+
+    fn apply_multi_edit(&mut self, ctx: &Context, edit: MultiEdit) {
+        let now = self.started.elapsed().as_secs_f64();
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        let id = editor_id(tab.id);
+        let original = tab.text.clone();
+        let mut ranges = tab.multi.clone();
+        if ranges.is_empty() {
+            return;
+        }
+        ranges.sort_by_key(|range| range.start);
+
+        let insertion = match &edit {
+            MultiEdit::Insert(text) => text.clone(),
+            MultiEdit::Backspace | MultiEdit::Delete => String::new(),
+        };
+
+        let spans = multi_edit_spans(&original, &ranges, &edit);
+
+        let mut new_text = original.clone();
+        let mut new_ranges = Vec::with_capacity(spans.len());
+        for span in spans.iter().rev() {
+            new_text.replace_range(span.clone(), &insertion);
+            new_ranges.push(span.start..span.start + insertion.len());
+        }
+        new_ranges.reverse();
+
+        tab.record_undo(original, tab.cursor, now);
+        tab.set_text(new_text.clone());
+        tab.multi = new_ranges.clone();
+        let last = new_ranges.last().cloned().unwrap_or(0..0);
+        let start_char = tab::char_of_byte(&new_text, last.start);
+        let end_char = tab::char_of_byte(&new_text, last.end);
+        tab.cursor = end_char;
+        tab.selection = Some((start_char, end_char));
+        select_range(ctx, id, &new_text, last.start, last.end);
+    }
+
+    fn draw_completion(&mut self, ctx: &Context, pal: &Palette) {
+        if !self.completion.open || self.completion.items.is_empty() {
+            return;
+        }
+        let Some(caret) = self.completion.caret else {
+            return;
+        };
+        let screen = ctx.content_rect();
+        let width = 280.0_f32.min(screen.width() - 16.0);
+        let row_height = 21.0;
+        let visible = self.completion.items.len().min(9);
+        let height = visible as f32 * row_height + 8.0;
+        let pos = Pos2::new(
+            (caret.left() + 2.0)
+                .min(screen.right() - width - 4.0)
+                .max(screen.left() + 4.0),
+            (caret.bottom() + 4.0)
+                .min(screen.bottom() - height - 4.0)
+                .max(screen.top() + 4.0),
+        );
+
+        let mut accept: Option<String> = None;
+        egui::Area::new(Id::unique("completion-popup"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos)
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(pal.panel_bg)
+                    .stroke(Stroke::new(1.0, pal.border))
+                    .corner_radius(egui::CornerRadius::same(6))
+                    .inner_margin(egui::Margin::same(4))
+                    .show(ui, |ui| {
+                        ui.set_width(width - 8.0);
+                        ui.spacing_mut().item_spacing = Vec2::ZERO;
+                        for (index, item) in self.completion.items.iter().take(9).enumerate() {
+                            let (rect, response) = ui.allocate_exact_size(
+                                Vec2::new(ui.available_width(), row_height),
+                                Sense::click(),
+                            );
+                            if index == self.completion.selected {
+                                ui.painter().rect_filled(rect, 3.0, pal.selection_bg);
+                            } else if response.hovered() {
+                                ui.painter().rect_filled(rect, 3.0, pal.button_bg);
+                            }
+                            ui.painter().text(
+                                Pos2::new(rect.left() + 8.0, rect.center().y),
+                                Align2::LEFT_CENTER,
+                                item,
+                                fonts::mono_font((self.settings.font_size - 1.0).max(9.0)),
+                                pal.text,
+                            );
+                            if response.clicked() {
+                                accept = Some(item.clone());
+                            }
+                        }
+                    });
+            });
+        if let Some(item) = accept {
+            self.accept_completion(ctx, item);
+        }
+    }
+
     fn dialogs_open(&self) -> bool {
         matches!(self.dialog, Dialog::File(_) | Dialog::Confirm { .. })
             || self.goto_open
@@ -809,6 +1164,14 @@ impl EditApp {
             Action::Copy => self.copy_selection(ctx, false),
             Action::Paste => self.paste(ctx),
             Action::SelectAll => self.select_all(ctx),
+            Action::Complete => self.trigger_completion(),
+            Action::AcceptCompletion(item) => self.accept_completion(ctx, item),
+            Action::AddCursor => self.add_cursor(ctx),
+            Action::SelectAllOccurrences => self.select_all_occurrences(ctx),
+            Action::ToggleAutocomplete => {
+                self.settings.autocomplete = !self.settings.autocomplete;
+                self.settings.save();
+            }
             Action::Find { replace } => {
                 self.find_open = true;
                 self.find_replace = replace;
@@ -873,6 +1236,10 @@ impl EditApp {
 
     fn handle_shortcuts(&mut self, ctx: &Context) -> Vec<Action> {
         let mut actions = Vec::new();
+        // With several selections, typing edits all of them at once.
+        if self.tabs.get(self.active).is_some_and(|tab| tab.multi.len() >= 2) {
+            self.multi_edit_step(ctx);
+        }
         // Text-editing shortcuts belong to whichever field has the keyboard
         // focus (the editor, the find box, a path field, …).
         let editor_focused = self
@@ -881,6 +1248,24 @@ impl EditApp {
             .unwrap_or(false);
         ctx.input_mut(|input| {
             let mut hit = |modifiers: Modifiers, key: Key| input.consume_key(modifiers, key);
+
+            if self.completion.open {
+                let count = self.completion.items.len().max(1);
+                if hit(Modifiers::NONE, Key::ArrowDown) {
+                    self.completion.selected = (self.completion.selected + 1) % count;
+                }
+                if hit(Modifiers::NONE, Key::ArrowUp) {
+                    self.completion.selected = (self.completion.selected + count - 1) % count;
+                }
+                if hit(Modifiers::NONE, Key::Escape) {
+                    self.completion.close();
+                }
+                if hit(Modifiers::NONE, Key::Enter) || hit(Modifiers::NONE, Key::Tab) {
+                    if let Some(item) = self.completion.items.get(self.completion.selected).cloned() {
+                        actions.push(Action::AcceptCompletion(item));
+                    }
+                }
+            }
 
             if hit(Modifiers::CTRL, Key::Q) {
                 actions.push(Action::Quit);
@@ -915,6 +1300,15 @@ impl EditApp {
                     actions.push(Action::Undo);
                 }
             }
+            if hit(Modifiers::CTRL, Key::Space) {
+                actions.push(Action::Complete);
+            }
+            if editor_focused && hit(Modifiers::CTRL, Key::D) {
+                actions.push(Action::AddCursor);
+            }
+            if editor_focused && hit(Modifiers::CTRL | Modifiers::SHIFT, Key::L) {
+                actions.push(Action::SelectAllOccurrences);
+            }
             if editor_focused && hit(Modifiers::CTRL, Key::Y) {
                 actions.push(Action::Redo);
             }
@@ -943,6 +1337,10 @@ impl EditApp {
                 if self.find_open {
                     self.find_open = false;
                 }
+                if let Some(tab) = self.tabs.get_mut(self.active) {
+                    tab.multi.clear();
+                }
+                self.completion.close();
             }
         });
         actions
@@ -1143,6 +1541,7 @@ impl EditApp {
             can_redo: self.active_tab().is_some_and(|t| t.can_redo()),
             wrap: self.settings.word_wrap,
             numbers: self.settings.line_numbers,
+            autocomplete: self.settings.autocomplete,
             theme: self.settings.theme,
             recent: self.settings.recent.clone(),
         };
@@ -1303,6 +1702,7 @@ impl EditApp {
 
         let matches = self.find_matches.clone();
         let active_match = self.find_active;
+        let multi = self.tabs[active].multi.clone();
         // Text can only change in response to input events; snapshot only then.
         let may_edit = ui.ctx().input(|i| {
             i.events.iter().any(|event| match event {
@@ -1356,6 +1756,7 @@ impl EditApp {
                             let pal_c = *pal;
                             let font_c = font.clone();
                             let matches_c = matches.clone();
+                            let multi_c = multi.clone();
                             let wrap_c = wrap;
 
                             let mut layouter =
@@ -1378,6 +1779,7 @@ impl EditApp {
                                         if wrap_c { wrap_width } else { f32::INFINITY },
                                         Some(line_height),
                                         marks,
+                                        &multi_c,
                                     );
                                     ui.fonts_mut(|f| f.layout_job(job))
                                 };
@@ -1403,6 +1805,11 @@ impl EditApp {
                                     tab.record_undo(previous_text, previous_cursor, now);
                                 }
                                 tab.touch_text();
+                            }
+                            if output.response.response.clicked()
+                                || output.response.response.double_clicked()
+                            {
+                                tab.multi.clear();
                             }
                             if let Some(range) = output.cursor_range {
                                 let primary = range.primary.index.0;
@@ -1447,6 +1854,28 @@ impl EditApp {
                     );
                 });
         });
+
+        // ---- caret position + autocomplete ----------------------------------
+        if let Some(galley) = &galley_out {
+            self.completion.caret = Some(caret_rect(galley, galley_pos, caret));
+        }
+        if let Some(typed) = self.last_typed.take()
+            && !typed.is_empty()
+            && typed.chars().all(completion::is_word_char)
+            && self.settings.autocomplete
+        {
+            let prefix = self
+                .tabs
+                .get(active)
+                .map(|tab| completion::word_prefix_at(&tab.text, tab.cursor));
+            if let Some((start, prefix)) = prefix {
+                if prefix.chars().count() >= 2 {
+                    self.open_completion(start, prefix);
+                } else {
+                    self.completion.close();
+                }
+            }
+        }
 
         // ---- current line band (subtle, painted over the text) --------------
         if let Some(galley) = &galley_out
@@ -1606,6 +2035,9 @@ impl EditApp {
                 None => format!("{line}:{col}"),
             };
             left_items.push((position, pal.status_fg));
+            if tab.multi.len() >= 2 {
+                left_items.push((format!("[{} 个光标]", tab.multi.len()), pal.accent));
+            }
         } else {
             left_items.push((
                 concat!("Edit GUI ", env!("CARGO_PKG_VERSION")).to_owned(),
@@ -1897,6 +2329,17 @@ impl eframe::App for EditApp {
         let pal = theme::palette(self.settings.theme);
         ui.painter().rect_filled(screen, 0.0, pal.window_bg);
 
+        // Screenshot runs must not be disturbed by stray keystrokes.
+        if self.screenshot.is_some() {
+            ctx.input_mut(|input| input.events.clear());
+        }
+        self.last_typed = ctx.input(|input| {
+            input.events.iter().find_map(|event| match event {
+                egui::Event::Text(text) => Some(text.clone()),
+                _ => None,
+            })
+        });
+
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             if self.tabs.iter().any(|t| t.dirty()) {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -1988,12 +2431,20 @@ impl eframe::App for EditApp {
         if editor_rect.height() > 8.0 {
             self.draw_editor(ui, editor_rect, &pal, &mut actions);
         }
+        if std::mem::take(&mut self.pending_completion) {
+            self.trigger_completion();
+        }
         self.draw_status_bar(ui, status_rect, &pal);
 
         for action in std::mem::take(&mut actions) {
             self.apply(action, &ctx);
         }
 
+        if self.dialogs_open() {
+            self.completion.close();
+        } else {
+            self.draw_completion(&ctx, &pal);
+        }
         self.draw_dialogs(&ctx, &pal);
         self.update_window_title(&ctx);
         self.maybe_screenshot(&ctx);
@@ -2014,6 +2465,7 @@ struct MenuState {
     can_redo: bool,
     wrap: bool,
     numbers: bool,
+    autocomplete: bool,
     theme: ThemeKind,
     recent: Vec<PathBuf>,
 }
@@ -2119,6 +2571,18 @@ fn draw_menus(
                     actions.push(Action::SelectAll);
                     ui.close();
                 }
+                if menu_item(ui, pal, "下一个匹配处加光标", Some("Ctrl+D"), state.has_tab) {
+                    actions.push(Action::AddCursor);
+                    ui.close();
+                }
+                if menu_item(ui, pal, "选中所有匹配", Some("Ctrl+Shift+L"), state.has_tab) {
+                    actions.push(Action::SelectAllOccurrences);
+                    ui.close();
+                }
+                if menu_item(ui, pal, "触发补全", Some("Ctrl+Space"), state.has_tab) {
+                    actions.push(Action::Complete);
+                    ui.close();
+                }
                 ui.separator();
                 if menu_item(ui, pal, "查找…", Some("Ctrl+F"), state.has_tab) {
                     actions.push(Action::Find { replace: false });
@@ -2147,6 +2611,10 @@ fn draw_menus(
                 let mut numbers = state.numbers;
                 if ui.checkbox(&mut numbers, "显示行号").changed() {
                     actions.push(Action::ToggleNumbers);
+                }
+                let mut autocomplete = state.autocomplete;
+                if ui.checkbox(&mut autocomplete, "输入时自动补全").changed() {
+                    actions.push(Action::ToggleAutocomplete);
                 }
                 ui.separator();
                 if menu_item(ui, pal, "放大", Some("Ctrl++"), true) {
@@ -2224,6 +2692,10 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+Y / Ctrl+Shift+Z", "重做"),
     ("Ctrl+X / C / V", "剪切 / 复制 / 粘贴"),
     ("Ctrl+A", "全选"),
+    ("Ctrl+D", "在下一个匹配处加光标"),
+    ("Ctrl+Shift+L", "选中所有匹配"),
+    ("Ctrl+Space", "触发单词补全"),
+    ("Esc", "清除多光标 / 关闭查找"),
     ("Ctrl+F", "查找"),
     ("Ctrl+H", "查找并替换"),
     ("F3 / Shift+F3", "下一个 / 上一个匹配"),
@@ -2417,4 +2889,197 @@ fn close_cross_button(ui: &mut Ui, pal: &Palette) -> eframe::egui::Response {
         Stroke::new(1.4, color),
     );
     response
+}
+
+/// State of the word-completion popup.
+struct CompletionState {
+    open: bool,
+    prefix: String,
+    prefix_start: usize,
+    items: Vec<String>,
+    selected: usize,
+    caret: Option<Rect>,
+    suppress_until: f64,
+}
+
+impl Default for CompletionState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            prefix: String::new(),
+            prefix_start: 0,
+            items: Vec::new(),
+            selected: 0,
+            caret: None,
+            suppress_until: 0.0,
+        }
+    }
+}
+
+impl CompletionState {
+    fn close(&mut self) {
+        self.open = false;
+        self.prefix.clear();
+        self.items.clear();
+    }
+}
+
+/// One keystroke applied to every selection.
+enum MultiEdit {
+    Insert(String),
+    Backspace,
+    Delete,
+}
+
+/// Character boundary one char before `at`.
+fn prev_boundary(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    if at == 0 {
+        return 0;
+    }
+    at -= 1;
+    while at > 0 && !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
+}
+
+/// Character boundary one char after `at`.
+fn next_boundary(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    if at >= text.len() {
+        return text.len();
+    }
+    at += 1;
+    while at < text.len() && !text.is_char_boundary(at) {
+        at += 1;
+    }
+    at
+}
+
+/// Select a byte range inside the text widget and focus it.
+fn select_range(ctx: &Context, id: Id, text: &str, start: usize, end: usize) {
+    let start_char = tab::char_of_byte(text, start);
+    let end_char = tab::char_of_byte(text, end);
+    let mut state = TextEdit::load_state(ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(CCursorRange::two(
+        CCursor::new(start_char),
+        CCursor::new(end_char),
+    )));
+    TextEdit::store_state(ctx, id, state);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+}
+
+/// Screen rectangle of the caret, used to place the completion popup.
+fn caret_rect(galley: &Galley, galley_pos: Pos2, char_index: usize) -> Rect {
+    let mut start = 0usize;
+    for row in &galley.rows {
+        let len = row.glyphs.len();
+        let end = start + len + usize::from(row.ends_with_newline);
+        if char_index >= start && char_index < end {
+            let local = char_index.saturating_sub(start).min(len);
+            let x = row
+                .glyphs
+                .get(local)
+                .map(|glyph| glyph.pos.x)
+                .unwrap_or(row.size.x);
+            return Rect::from_min_size(
+                Pos2::new(galley_pos.x + row.pos.x + x, galley_pos.y + row.pos.y),
+                Vec2::new(2.0, row.size.y),
+            );
+        }
+        start = end;
+    }
+    if let Some(row) = galley.rows.last() {
+        return Rect::from_min_size(
+            Pos2::new(galley_pos.x + row.pos.x + row.size.x, galley_pos.y + row.pos.y),
+            Vec2::new(2.0, row.size.y),
+        );
+    }
+    Rect::from_min_size(galley_pos, Vec2::new(2.0, 16.0))
+}
+
+/// Byte spans that an edit should replace, one per selection.
+///
+/// Backspace/Delete grow each span by one character towards its neighbour, but
+/// never overlap the neighbouring selection; everything is clamped to the text.
+fn multi_edit_spans(text: &str, ranges: &[std::ops::Range<usize>], edit: &MultiEdit) -> Vec<std::ops::Range<usize>> {
+    let mut spans = Vec::with_capacity(ranges.len());
+    for (index, range) in ranges.iter().enumerate() {
+        let mut start = range.start.min(text.len());
+        let mut end = range.end.min(text.len());
+        while start > 0 && !text.is_char_boundary(start) {
+            start -= 1;
+        }
+        while end < text.len() && !text.is_char_boundary(end) {
+            end += 1;
+        }
+        if matches!(edit, MultiEdit::Backspace) {
+            start = prev_boundary(text, start);
+            if index > 0 {
+                start = start.max(ranges[index - 1].end.min(text.len()));
+            }
+        }
+        if matches!(edit, MultiEdit::Delete) {
+            end = next_boundary(text, end);
+            if index + 1 < ranges.len() {
+                end = end.min(ranges[index + 1].start);
+            }
+        }
+        spans.push(start..end.max(start));
+    }
+    spans
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multi_insert_keeps_spans() {
+        let text = "aa bb aa";
+        let spans = multi_edit_spans(text, &[0..2, 6..8], &MultiEdit::Insert("x".into()));
+        assert_eq!(spans, vec![0..2, 6..8]);
+    }
+
+    #[test]
+    fn multi_backspace_grows_left_and_clamps() {
+        let text = "abcd";
+        let spans = multi_edit_spans(text, &[1..2, 3..4], &MultiEdit::Backspace);
+        assert_eq!(spans, vec![0..2, 2..4]);
+        // Two adjacent selections must not overlap.
+        let spans = multi_edit_spans(text, &[0..1, 1..2], &MultiEdit::Backspace);
+        assert_eq!(spans, vec![0..1, 1..2]);
+    }
+
+    #[test]
+    fn multi_delete_grows_right_and_clamps() {
+        let text = "abcd";
+        let spans = multi_edit_spans(text, &[0..1, 2..3], &MultiEdit::Delete);
+        assert_eq!(spans, vec![0..2, 2..4]);
+        let spans = multi_edit_spans(text, &[3..4], &MultiEdit::Delete);
+        assert_eq!(spans, vec![3..4], "no growth past the end");
+    }
+
+    #[test]
+    fn multi_spans_are_clamped_and_rounded_to_char_boundaries() {
+        let text = "中文";
+        // Stale range from an older, longer buffer.
+        let spans = multi_edit_spans(text, &[4..99], &MultiEdit::Insert("x".into()));
+        assert_eq!(spans, vec![3..6.min(text.len())]);
+        let spans = multi_edit_spans(text, &[1..2], &MultiEdit::Insert("x".into()));
+        assert_eq!(spans, vec![0..3.min(text.len())]);
+    }
+
+    #[test]
+    fn apply_multi_insert_end_to_end() {
+        let text = "let a = 1;\nlet b = 1;\n";
+        let ranges = vec![8..9, 19..20];
+        let spans = multi_edit_spans(text, &ranges, &MultiEdit::Insert("2".into()));
+        let mut out = text.to_owned();
+        for span in spans.iter().rev() {
+            out.replace_range(span.clone(), "2");
+        }
+        assert_eq!(out, "let a = 2;\nlet b = 2;\n");
+    }
 }

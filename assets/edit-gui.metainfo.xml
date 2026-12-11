@@ -50,6 +50,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.2.0" date="2026-12-12">
+      <description>
+        <p>Tree-sitter syntax highlighting, word completion and multi-cursor editing.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-12">
       <description>
         <p>First release: tabs, syntax highlighting, find/replace, themes.</p>

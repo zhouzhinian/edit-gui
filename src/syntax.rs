@@ -283,7 +283,17 @@ impl Rules {
     }
 }
 
+/// Highlight `text`, preferring the tree-sitter grammar when one is bundled.
 pub fn tokenize(text: &str, lang: Language) -> Vec<Span> {
+    if let Some(spans) = crate::treesitter::highlight(text, lang) {
+        return spans;
+    }
+    lex_tokens(text, lang)
+}
+
+/// The built-in line-oriented lexer, used for languages without a grammar and
+/// as a fallback when tree-sitter cannot parse the buffer.
+pub(crate) fn lex_tokens(text: &str, lang: Language) -> Vec<Span> {
     let mut out = Vec::new();
     if text.is_empty() {
         return out;
@@ -607,7 +617,7 @@ fn scan_raw_string(src: &str, mut i: usize) -> Option<usize> {
 }
 
 /// Keyword lookup. Kept as plain slices for zero setup cost.
-fn is_keyword(lang: Language, word: &str) -> bool {
+pub(crate) fn is_keyword(lang: Language, word: &str) -> bool {
     let table: &[&str] = match lang {
         Language::Rust => &[
             "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
@@ -695,7 +705,7 @@ fn is_keyword(lang: Language, word: &str) -> bool {
     table.contains(&word)
 }
 
-fn is_type(lang: Language, word: &str) -> bool {
+pub(crate) fn is_type(lang: Language, word: &str) -> bool {
     let table: &[&str] = match lang {
         Language::Rust => &[
             "bool", "char", "f32", "f64", "i128", "i16", "i32", "i64", "i8", "isize", "str",
@@ -965,6 +975,7 @@ pub fn layout_job(
     wrap_width: f32,
     line_height: Option<f32>,
     search: Option<SearchMarks<'_>>,
+    multi: &[Range<usize>],
 ) -> LayoutJob {
     let mut job = LayoutJob {
         text: text.to_owned(),
@@ -1018,6 +1029,10 @@ pub fn layout_job(
             cuts.push(m.end.min(text.len()));
         }
     }
+    for m in multi {
+        cuts.push(m.start.min(text.len()));
+        cuts.push(m.end.min(text.len()));
+    }
     cuts.sort_unstable();
     cuts.dedup();
 
@@ -1047,6 +1062,8 @@ pub fn layout_job(
             } else {
                 pal.search_bg
             }
+        } else if multi.iter().any(|r| r.start <= start && start < r.end) {
+            pal.selection_bg
         } else {
             Color32::TRANSPARENT
         };
@@ -1072,7 +1089,7 @@ mod tests {
     use super::*;
 
     fn kinds(text: &str, lang: Language) -> Vec<(String, TokenKind)> {
-        tokenize(text, lang)
+        lex_tokens(text, lang)
             .into_iter()
             .map(|s| (text[s.range].to_owned(), s.kind))
             .collect()
@@ -1145,7 +1162,7 @@ mod tests {
     #[test]
     fn spans_are_sorted_and_non_overlapping() {
         let src = "#[a]\nfn f<'a>(x: &'a str) -> \"s\" { 1 } // c\n";
-        let spans = tokenize(src, Language::Rust);
+        let spans = lex_tokens(src, Language::Rust);
         for pair in spans.windows(2) {
             assert!(pair[0].range.end <= pair[1].range.start, "{pair:?}");
         }
@@ -1170,7 +1187,7 @@ mod tests {
     fn unknown_extension_is_plain() {
         let lang = Language::from_path(Path::new("/tmp/file.zzz"));
         assert_eq!(lang, Language::PlainText);
-        assert!(tokenize("hello world", lang).is_empty());
+        assert!(lex_tokens("hello world", lang).is_empty());
     }
 
     #[test]
