@@ -141,7 +141,9 @@ edit-gui [选项] [文件...]
 | --- | --- |
 | ![补全](docs/screenshot-completion.png) | ![多光标](docs/screenshot-multi.png) |
 
-![关于](docs/screenshot-about.png)
+| 文件选择器（显示点文件） | 关于 |
+| --- | --- |
+| ![文件选择器](docs/screenshot-hidden.png) | ![关于](docs/screenshot-about.png) |
 
 ## 代码结构
 
