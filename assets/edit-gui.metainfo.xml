@@ -21,7 +21,7 @@
     </p>
     <ul>
       <li>Multiple tabs with per-tab cursor and scroll position</li>
-      <li>Syntax highlighting for 19 languages</li>
+      <li>Syntax highlighting for 21 languages</li>
       <li>Find and replace with inline match highlighting</li>
       <li>Atomic saves that preserve CRLF/CR line endings and the UTF-8 BOM</li>
       <li>Dark and light themes, configurable font size</li>
@@ -50,6 +50,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.3.0" date="2026-12-12">
+      <description>
+        <p>Tree-sitter highlighting for KDL and Nix.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-12">
       <description>
         <p>Tree-sitter syntax highlighting, word completion and multi-cursor editing.</p>

@@ -25,6 +25,8 @@ pub fn ts_language(lang: Language) -> Option<TsLanguage> {
         Language::Toml => tree_sitter_toml_ng::LANGUAGE.into(),
         Language::C => tree_sitter_c::LANGUAGE.into(),
         Language::Go => tree_sitter_go::LANGUAGE.into(),
+        Language::Kdl => tree_sitter_kdl::LANGUAGE.into(),
+        Language::Nix => tree_sitter_nix::LANGUAGE.into(),
         _ => return None,
     })
 }
@@ -70,7 +72,12 @@ fn walk(node: Node<'_>, src: &[u8], lang: Language, out: &mut Vec<Span>, depth: 
     let range = node.byte_range();
 
     if kind.contains("comment") {
-        push(out, range, TokenKind::Comment);
+        // Some grammars (KDL) include the trailing newline in the comment node.
+        let mut end = range.end;
+        while end > range.start && matches!(src.get(end - 1), Some(b'\n') | Some(b'\r')) {
+            end -= 1;
+        }
+        push(out, range.start..end, TokenKind::Comment);
         return;
     }
     if is_string_kind(kind) {
@@ -122,6 +129,44 @@ fn walk(node: Node<'_>, src: &[u8], lang: Language, out: &mut Vec<Span>, depth: 
         Language::C => {
             if kind.starts_with("preproc_") {
                 push(out, range, TokenKind::Attribute);
+                return;
+            }
+        }
+        Language::Kdl => {
+            // `#true` / `#false` / `#null` literals.
+            if matches!(kind, "keyword" | "boolean" | "null") {
+                push(out, range, TokenKind::Keyword);
+                return;
+            }
+            // Type annotations such as `(u8)10`.
+            if kind == "type" {
+                push(out, range, TokenKind::TypeName);
+                return;
+            }
+            // The first identifier of a node is its name; inside `prop` it is
+            // the property key.
+            if matches!(kind, "node" | "prop") {
+                let mut cursor = node.walk();
+                if let Some(name) = node.children(&mut cursor).find(|child| child.kind() == "identifier")
+                {
+                    let token = if kind == "node" {
+                        TokenKind::Function
+                    } else {
+                        TokenKind::Key
+                    };
+                    push(out, name.byte_range(), token);
+                    skip = Some(name.byte_range());
+                }
+            }
+        }
+        Language::Nix => {
+            // Attribute paths are the "keys" of Nix (bindings and selections).
+            if kind == "attrpath" {
+                push(out, range, TokenKind::Key);
+                return;
+            }
+            if matches!(kind, "path_expression" | "uri_expression") {
+                push(out, range, TokenKind::Str);
                 return;
             }
         }
@@ -374,6 +419,44 @@ mod tests {
             );
         }
         assert!(list.iter().all(|s| s.range.end <= src.len()));
+    }
+
+    #[test]
+    fn kdl_nodes_props_and_values() {
+        let list = spans("server port=8080 { tls #true }
+", Language::Kdl);
+        assert!(has(&list, "server", TokenKind::Function));
+        assert!(has(&list, "port", TokenKind::Key));
+        assert!(has(&list, "8080", TokenKind::Number));
+        assert!(has(&list, "#true", TokenKind::Keyword));
+    }
+
+    #[test]
+    fn kdl_comments_and_strings() {
+        let list = spans("// note\nname \"value\"\n/* block */\n", Language::Kdl);
+        assert!(has(&list, "// note", TokenKind::Comment));
+        assert!(has(&list, "\"value\"", TokenKind::Str));
+        assert!(has(&list, "/* block */", TokenKind::Comment));
+    }
+
+    #[test]
+    fn nix_bindings_keywords_and_strings() {
+        let list = spans(
+            "let\n  name = \"hello\";\n  count = 42;\n  ok = true;\nin name\n",
+            Language::Nix,
+        );
+        assert!(has(&list, "name", TokenKind::Key));
+        assert!(has(&list, "\"hello\"", TokenKind::Str));
+        assert!(has(&list, "42", TokenKind::Number));
+        assert!(has(&list, "let", TokenKind::Keyword));
+        assert!(has(&list, "true", TokenKind::Keyword));
+    }
+
+    #[test]
+    fn nix_paths_are_string_like() {
+        let list = spans("{ src = ./dir/file; }", Language::Nix);
+        assert!(has(&list, "./dir/file", TokenKind::Str));
+        assert!(has(&list, "src", TokenKind::Key));
     }
 
     #[test]

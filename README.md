@@ -33,10 +33,12 @@ edit 是一个完整的终端应用，并没有对外提供可复用的 GUI 组�
 
 两种引擎，按扩展名自动选择：
 
-- **tree-sitter 语法树高亮**：Rust、Python、JavaScript、JSON、TOML、C、Go。
+- **tree-sitter 语法树高亮**：Rust、Python、JavaScript、JSON、TOML、C、Go、KDL、Nix。
   真正的语法树，所以字符串里的 `//`、嵌套注释、多行结构都不会判断错。
 - **内置词法器**：TypeScript、YAML、Markdown、C++、C#、Java、Shell、SQL、Lua、HTML、CSS、INI。
   单遍扫描，支持块注释、多行字符串、Rust 原始字符串、JSON 键、TOML 段、Markdown 标题与围栏代码块。
+
+![KDL 与 Nix 高亮](docs/screenshot-languages.png)
 
 ## 快捷键
 
@@ -148,7 +150,7 @@ src/main.rs        命令行参数、窗口选项、eframe 启动
 src/app.rs         全部 UI：标签栏、菜单栏、编辑区、状态栏、对话框、快捷键
 src/tab.rs         一个打开的文件：文本、脏标记、撤销栈、行列换算、原子保存
 src/syntax.rs      词法器 + LayoutJob 构建（语法着色、查找高亮、多光标高亮都在这里合成）
-src/treesitter.rs  tree-sitter 语法树高亮（7 种语言，按节点类型着色）
+src/treesitter.rs  tree-sitter 语法树高亮（9 种语言，按节点类型着色）
 src/completion.rs  单词补全候选与 Ctrl+D 的单词/匹配查找
 src/find.rs        查找/替换（区分大小写、全词、Unicode 偏移）
 src/theme.rs       深/浅两套配色 + egui 样式
@@ -187,7 +189,9 @@ install.sh                装机脚本（二进制 + 菜单项 + 图标）
 
 ## 已知限制
 
-- 只有词法高亮，没有语法树高亮，也没有 LSP / 补全 / 多光标。
+- 还没有接入 LSP：没有诊断、语义补全、跳转定义；补全是基于缓冲区单词的补全。
+- 多光标是「多选区」实现（`Ctrl+D` / `Ctrl+Shift+L`），不能像 VS Code 那样用鼠标随意添加任意光标。
+- 树语法高亮覆盖 9 种语言，其余 12 种仍是词法级。
 - 超大文件（几 MB 以上）每次按键都会重排，会明显变慢。
 - 菜单里的「粘贴」通过 `arboard` 读剪贴板；Wayland 下如果合成器不支持 data-control 会失败，
   此时请用 `Ctrl+V`（走 egui 自己的粘贴事件）。

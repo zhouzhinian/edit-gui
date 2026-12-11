@@ -1,6 +1,6 @@
 [package]
 name = "edit-gui"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "A native GUI text editor with the soul of Microsoft Edit"
 license = "MIT"
@@ -24,6 +24,8 @@ tree-sitter-json = "0.24"
 tree-sitter-toml-ng = "0.7"
 tree-sitter-c = "0.24"
 tree-sitter-go = "0.23"
+tree-sitter-kdl = "2.0"
+tree-sitter-nix = "0.3"
 
 [profile.release]
 opt-level = "s"

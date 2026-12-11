@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           edit-gui
-Version:        0.2.0
+Version:        0.3.0
 Release:        1%{?dist}
 Summary:        Native GUI text editor inspired by Microsoft Edit
 
@@ -29,7 +29,7 @@ Edit GUI is a native desktop text editor written in Rust with egui. It aims to
 feel like Microsoft Edit — dark editing surface, deep blue menu and status bar,
 retro About dialog — while being a normal windowed application.
 
-Features include multiple tabs, syntax highlighting for 19 languages, find and
+Features include multiple tabs, syntax highlighting for 21 languages, find and
 replace with inline match highlighting, dark and light themes, atomic saves that
 preserve CRLF line endings and the UTF-8 BOM, and a built-in file picker that
 does not depend on GTK or xdg-desktop-portal.
@@ -38,7 +38,7 @@ does not depend on GTK or xdg-desktop-portal.
 Edit GUI 是用 Rust + egui 写的桌面文本编辑器，视觉上致敬 microsoft/edit：
 深色编辑区、深蓝色菜单栏与状态栏、复古「关于」对话框。
 
-支持多标签页、19 种语言的语法高亮、带内联高亮的查找替换、深色/浅色主题、
+支持多标签页、21 种语言的语法高亮、带内联高亮的查找替换、深色/浅色主题、
 保留 CRLF 换行与 UTF-8 BOM 的原子保存，以及不依赖 GTK 的內置文件选择器。
 
 %prep
@@ -64,6 +64,9 @@ install -Dpm 0644 assets/%{name}.metainfo.xml %{buildroot}%{_metainfodir}/%{name
 %{_metainfodir}/%{name}.metainfo.xml
 
 %changelog
+* Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.3.0-1
+- Tree-sitter highlighting for KDL and Nix
+
 * Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.2.0-1
 - Tree-sitter highlighting for Rust, Python, JavaScript, JSON, TOML, C and Go
 - Word completion popup (Ctrl+Space, automatic while typing)

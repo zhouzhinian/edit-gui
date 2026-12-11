@@ -37,6 +37,8 @@ pub enum Language {
     Html,
     Css,
     Ini,
+    Kdl,
+    Nix,
 }
 
 impl Language {
@@ -79,6 +81,8 @@ impl Language {
             "html" | "htm" | "xml" | "svg" | "vue" | "svelte" => Language::Html,
             "css" | "scss" | "sass" | "less" => Language::Css,
             "ini" | "conf" | "cfg" | "properties" | "editorconfig" => Language::Ini,
+            "kdl" => Language::Kdl,
+            "nix" => Language::Nix,
             _ => Language::PlainText,
         }
     }
@@ -105,6 +109,8 @@ impl Language {
             Language::Html => "HTML",
             Language::Css => "CSS",
             Language::Ini => "INI",
+            Language::Kdl => "KDL",
+            Language::Nix => "Nix",
         }
     }
 
@@ -204,6 +210,18 @@ impl Language {
                 block_comment: Some(("/*", "*/")),
                 quotes: &['"', '\''],
                 key_before: &[':'],
+                ..Rules::plain()
+            },
+            Language::Kdl => Rules {
+                line_comments: &["//"],
+                block_comment: Some(("/*", "*/")),
+                quotes: &['"'],
+                ..Rules::plain()
+            },
+            Language::Nix => Rules {
+                line_comments: &["#"],
+                block_comment: Some(("/*", "*/")),
+                quotes: &['"'],
                 ..Rules::plain()
             },
             Language::Markdown => Rules::plain(),
@@ -695,6 +713,11 @@ pub(crate) fn is_keyword(lang: Language, word: &str) -> bool {
             "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto",
             "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until",
             "while",
+        ],
+        Language::Kdl => &["true", "false", "null"],
+        Language::Nix => &[
+            "and", "assert", "else", "false", "if", "import", "in", "inherit", "let", "not", "null",
+            "or", "rec", "then", "true", "with",
         ],
         Language::Css => &[],
         Language::Html => &[],
