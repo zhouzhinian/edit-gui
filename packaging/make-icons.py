@@ -294,6 +294,89 @@ def draw_mark(canvas, s, cy_f, big, weight=1.0):
     )
 
 
+
+# --------------------------------------------------------------------------
+# svg (scalable variant, same geometry as the 256px raster)
+# --------------------------------------------------------------------------
+def svg_icon():
+    S = 256.0
+    inset, radius, border = S * 0.031, S * 0.225, S * 0.019
+    cap, top = S * 0.212, S * 0.118
+    stroke = cap * 0.19
+    gap = cap * 0.26
+    e_w, d_w, i_w, t_w = cap * 0.68, cap * 0.52 + stroke, stroke, cap * 0.68
+    total = e_w + gap + d_w + gap + i_w + gap + t_w
+    x = (S - total) / 2.0
+    y0, y1 = top, top + cap
+    parts = []
+
+    parts.append(
+        f'<rect x="{inset:.2f}" y="{inset:.2f}" width="{S-2*inset:.2f}" height="{S-2*inset:.2f}" '
+        f'rx="{radius:.2f}" fill="#1d1d24"/>'
+    )
+    parts.append(
+        f'<rect x="{inset:.2f}" y="{inset:.2f}" width="{S-2*inset:.2f}" height="{S-2*inset:.2f}" '
+        f'rx="{radius:.2f}" fill="none" stroke="#6b8cff" stroke-width="{border:.2f}"/>'
+    )
+
+    def line(ax, ay, bx, by, width=stroke, color="#f0932b"):
+        parts.append(
+            f'<path d="M {ax:.2f} {ay:.2f} L {bx:.2f} {by:.2f}" stroke="{color}" '
+            f'stroke-width="{width:.2f}" stroke-linecap="round" fill="none"/>'
+        )
+
+    # E
+    line(x, y0, x, y1)
+    for frac, length in ((0.0, 1.0), (0.5, 0.84), (1.0, 1.0)):
+        yy = y0 + frac * (y1 - y0)
+        line(x, yy, x + e_w * length, yy)
+    x += e_w + gap
+
+    # D
+    line(x, y0, x, y1)
+    r = (y1 - y0) / 2.0
+    cy = (y0 + y1) / 2.0
+    parts.append(
+        f'<path d="M {x:.2f} {y0:.2f} A {r:.2f} {r:.2f} 0 0 1 {x:.2f} {y1:.2f}" stroke="#f0932b" '
+        f'stroke-width="{stroke:.2f}" fill="none"/>'
+    )
+    x += d_w + gap
+
+    # I
+    line(x, y0, x, y1)
+    x += i_w + gap
+
+    # T
+    line(x, y0, x + t_w, y0)
+    line(x + t_w / 2.0, y0, x + t_w / 2.0, y1)
+
+    # mark
+    cy = S * 0.615
+    thick = S * 0.06
+    ax, ay = S * 0.275, cy - S * 0.175
+    bx = S * 0.455
+    line(ax, ay, bx, cy, thick, "#6b8cff")
+    line(bx, cy, ax, cy + S * 0.175, thick, "#6b8cff")
+    for yy, length in ((-0.115, 0.235), (0.0, 0.19), (0.115, 0.14)):
+        ly = cy + S * yy
+        lx = S * 0.515
+        line(lx, ly, lx + S * length, ly, S * 0.032, "#40404b")
+    caret = S * 0.055
+    line(S * 0.505, cy + S * 0.225, S * 0.70, cy + S * 0.225, caret, "#6b8cff")
+
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" '
+        'viewBox="0 0 256 256">\n  ' + "\n  ".join(parts) + "\n</svg>\n"
+    )
+
+
+def write_svg(path):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(svg_icon())
+    print(f"svg   -> {path}")
+
+
 # --------------------------------------------------------------------------
 # png output
 # --------------------------------------------------------------------------
@@ -338,6 +421,7 @@ def main():
             path = os.path.join(out, "icons", str(size), "edit-gui.png")
         write_png(path, size, rgba)
         print(f"{size:>3} px -> {path}{'  (simple mark)' if simple else ''}")
+    write_svg(os.path.join(out, "edit-gui.svg"))
 
 
 if __name__ == "__main__":

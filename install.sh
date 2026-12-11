@@ -9,7 +9,7 @@ cargo build --release
 
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
+ICON_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
 
 echo "==> installing binary to $BIN_DIR"
 install -Dm755 target/release/edit-gui "$BIN_DIR/edit-gui"
@@ -17,8 +17,12 @@ install -Dm755 target/release/edit-gui "$BIN_DIR/edit-gui"
 echo "==> installing desktop entry"
 install -Dm644 assets/edit-gui.desktop "$APP_DIR/edit-gui.desktop"
 
-echo "==> installing icon"
-install -Dm644 assets/edit-gui.png "$ICON_DIR/edit-gui.png"
+echo "==> installing icons"
+install -Dm644 assets/edit-gui.png "$ICON_ROOT/256x256/apps/edit-gui.png"
+install -Dm644 assets/edit-gui.svg "$ICON_ROOT/scalable/apps/edit-gui.svg"
+for size in 16 24 32 48 64 128; do
+    install -Dm644 "assets/icons/$size/edit-gui.png" "$ICON_ROOT/${size}x${size}/apps/edit-gui.png"
+done
 
 command -v update-desktop-database >/dev/null 2>&1 \
     && update-desktop-database "$APP_DIR" >/dev/null 2>&1 || true

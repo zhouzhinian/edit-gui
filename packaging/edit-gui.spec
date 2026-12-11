@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           edit-gui
-Version:        0.3.2
+Version:        0.3.3
 Release:        1%{?dist}
 Summary:        Native GUI text editor inspired by Microsoft Edit
 
@@ -53,6 +53,9 @@ cargo build --release --locked --offline --bin %{name}
 install -Dpm 0755 target/release/%{name} %{buildroot}%{_bindir}/%{name}
 install -Dpm 0644 assets/%{name}.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop
 install -Dpm 0644 assets/%{name}.metainfo.xml %{buildroot}%{_metainfodir}/%{name}.metainfo.xml
+install -Dpm 0644 assets/%{name}.svg \
+    %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+install -Dpm 0644 assets/%{name}.png %{buildroot}%{_datadir}/pixmaps/%{name}.png
 install -Dpm 0644 assets/%{name}.png \
     %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{name}.png
 for size in 16 24 32 48 64 128; do
@@ -72,9 +75,15 @@ done
 %{_datadir}/icons/hicolor/64x64/apps/%{name}.png
 %{_datadir}/icons/hicolor/128x128/apps/%{name}.png
 %{_datadir}/icons/hicolor/256x256/apps/%{name}.png
+%{_datadir}/icons/hicolor/scalable/apps/%{name}.svg
+%{_datadir}/pixmaps/%{name}.png
 %{_metainfodir}/%{name}.metainfo.xml
 
 %changelog
+* Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.3.3-1
+- Ship a scalable SVG icon and a /usr/share/pixmaps fallback, so launchers that
+  do not resolve hicolor theme icons (fuzzel and friends) still find it
+
 * Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.3.2-1
 - New application artwork, used for the window icon as well as the menu entry
 - The icon is embedded in the binary, so both can no longer drift apart
