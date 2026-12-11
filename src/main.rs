@@ -61,10 +61,7 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Edit GUI",
         options,
-        Box::new(move |cc| {
-            fonts::install(&cc.egui_ctx);
-            Ok(Box::new(EditApp::new(cc, opts)))
-        }),
+        Box::new(move |cc| Ok(Box::new(EditApp::new(cc, opts)))),
     )
 }
 
@@ -100,6 +97,12 @@ fn parse_args() -> (LaunchOptions, bool) {
             }
             Some("--open-dialog") => opts.open_file_dialog = true,
             Some("--show-hidden") => opts.show_hidden = true,
+            Some("--list-fonts") => {
+                for choice in fonts::mono_choices() {
+                    println!("{}", choice.name);
+                }
+                return (opts, true);
+            }
             Some("--export-icon") => {
                 let Some(path) = args.next() else {
                     eprintln!("--export-icon 需要输出路径");
@@ -153,6 +156,7 @@ fn print_help() {
            --replace             启动时打开查找替换栏\n      \
            --open-dialog         启动时打开文件选择器\n      \
            --show-hidden         文件选择器显示点文件\n      \
+           --list-fonts          列出可选的等宽字体后退出\n      \
            --screenshot <路径>   渲染一帧并保存为 PNG 后退出\n      \
            --export-icon <路径>  导出 256×256 应用图标 (PNG) 后退出\n",
         version = env!("CARGO_PKG_VERSION")

@@ -15,6 +15,8 @@ pub struct Settings {
     pub word_wrap: bool,
     pub line_numbers: bool,
     pub autocomplete: bool,
+    /// Preferred monospace family for the editor; empty means "pick automatically".
+    pub font_family: String,
     /// Show dotfiles in the file picker.
     pub show_hidden: bool,
     pub tab_width: usize,
@@ -30,6 +32,7 @@ impl Default for Settings {
             word_wrap: false,
             line_numbers: true,
             autocomplete: true,
+            font_family: String::new(),
             show_hidden: false,
             tab_width: 4,
             recent: Vec::new(),
@@ -84,6 +87,7 @@ impl Settings {
                 "word_wrap" => settings.word_wrap = value == "true",
                 "line_numbers" => settings.line_numbers = value == "true",
                 "autocomplete" => settings.autocomplete = value == "true",
+                "font_family" => settings.font_family = unescape(value),
                 "show_hidden" => settings.show_hidden = value == "true",
                 "tab_width" => {
                     if let Ok(width) = value.parse::<usize>() {
@@ -116,6 +120,7 @@ impl Settings {
         out.push_str(&format!("word_wrap={}\n", self.word_wrap));
         out.push_str(&format!("line_numbers={}\n", self.line_numbers));
         out.push_str(&format!("autocomplete={}\n", self.autocomplete));
+        out.push_str(&format!("font_family={}\n", escape(Path::new(&self.font_family))));
         out.push_str(&format!("show_hidden={}\n", self.show_hidden));
         out.push_str(&format!("tab_width={}\n", self.tab_width));
         out.push_str(&format!("last_dir={}\n", escape(&self.last_dir)));

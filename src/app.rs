@@ -71,6 +71,7 @@ enum Action {
     ToggleWrap,
     ToggleNumbers,
     SetTheme(ThemeKind),
+    SetFont(String),
     About,
     Shortcuts,
 }
@@ -128,6 +129,8 @@ impl Default for LaunchOptions {
 
 pub struct EditApp {
     settings: Settings,
+    /// Monospace families the View → 字体 submenu can offer.
+    mono_fonts: Vec<String>,
     tabs: Vec<Tab>,
     active: usize,
     next_id: u64,
@@ -178,11 +181,18 @@ impl EditApp {
         if opts.wrap {
             settings.word_wrap = true;
         }
+        let preferred = (!settings.font_family.is_empty()).then(|| settings.font_family.clone());
+        fonts::install(&cc.egui_ctx, preferred.as_deref());
         theme::apply_style(&cc.egui_ctx, theme::palette(settings.theme));
         fonts::apply_text_styles(&cc.egui_ctx, settings.font_size);
+        let mono_fonts = fonts::mono_choices()
+            .into_iter()
+            .map(|choice| choice.name)
+            .collect::<Vec<_>>();
 
         let mut app = Self {
             settings,
+            mono_fonts,
             tabs: Vec::new(),
             active: 0,
             next_id: 1,
@@ -1224,6 +1234,13 @@ impl EditApp {
                 self.settings.line_numbers = !self.settings.line_numbers;
                 self.settings.save();
             }
+            Action::SetFont(name) => {
+                self.settings.font_family = name.clone();
+                self.settings.save();
+                let preferred = (!name.is_empty()).then_some(name.as_str());
+                fonts::install(ctx, preferred);
+                fonts::apply_text_styles(ctx, self.settings.font_size);
+            }
             Action::SetTheme(kind) => {
                 self.settings.theme = kind;
                 theme::apply_style(ctx, theme::palette(kind));
@@ -1546,6 +1563,8 @@ impl EditApp {
             numbers: self.settings.line_numbers,
             autocomplete: self.settings.autocomplete,
             theme: self.settings.theme,
+            font_family: self.settings.font_family.clone(),
+            fonts: self.mono_fonts.clone(),
             recent: self.settings.recent.clone(),
         };
         draw_menus(ui, inner, pal, actions, &state);
@@ -2474,6 +2493,8 @@ struct MenuState {
     numbers: bool,
     autocomplete: bool,
     theme: ThemeKind,
+    font_family: String,
+    fonts: Vec<String>,
     recent: Vec<PathBuf>,
 }
 
@@ -2623,6 +2644,31 @@ fn draw_menus(
                 if ui.checkbox(&mut autocomplete, "输入时自动补全").changed() {
                     actions.push(Action::ToggleAutocomplete);
                 }
+                ui.separator();
+                ui.menu_button("字体", |ui| {
+                    let auto_selected = state.font_family.is_empty();
+                    let auto = if auto_selected { "✓ 自动（系统等宽）" } else { "  自动（系统等宽）" };
+                    if menu_item(ui, pal, auto, None, true) {
+                        actions.push(Action::SetFont(String::new()));
+                        ui.close();
+                    }
+                    ui.separator();
+                    if state.fonts.is_empty() {
+                        ui.weak("（没有找到其他等宽字体）");
+                    }
+                    for name in &state.fonts {
+                        let selected = state.font_family == *name;
+                        let label = if selected {
+                            format!("✓ {name}")
+                        } else {
+                            format!("   {name}")
+                        };
+                        if menu_item(ui, pal, &label, None, true) {
+                            actions.push(Action::SetFont(name.clone()));
+                            ui.close();
+                        }
+                    }
+                });
                 ui.separator();
                 if menu_item(ui, pal, "放大", Some("Ctrl++"), true) {
                     actions.push(Action::ZoomIn);

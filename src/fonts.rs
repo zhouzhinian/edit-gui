@@ -82,11 +82,73 @@ const BAD_WEIGHTS: &[&str] = &[
     "expanded",
 ];
 
-pub fn install(ctx: &Context) {
+/// A monospace family the user can pick from the View menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FontChoice {
+    pub name: String,
+    pub path: std::path::PathBuf,
+}
+
+/// Every monospace family we found, de-duplicated by display name.
+pub fn mono_choices() -> Vec<FontChoice> {
+    let files = font_files();
+    let mut choices: Vec<FontChoice> = Vec::new();
+    for path in &files {
+        let Some(file_name) = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase())
+        else {
+            continue;
+        };
+        if BAD_WEIGHTS.iter().any(|bad| file_name.contains(bad)) {
+            continue;
+        }
+        let is_mono = MONO_PREFERENCE.iter().any(|needle| file_name.contains(needle))
+            || file_name.contains("mono")
+            || file_name.contains("code");
+        if !is_mono {
+            continue;
+        }
+        let name = display_name(path);
+        if name.is_empty() || choices.iter().any(|choice| choice.name == name) {
+            continue;
+        }
+        choices.push(FontChoice {
+            name,
+            path: path.clone(),
+        });
+    }
+    choices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    choices
+}
+
+/// `JetBrainsMonoNerdFontMono-Regular.ttf` -> `JetBrainsMonoNerdFontMono`.
+pub fn display_name(path: &std::path::Path) -> String {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let base = stem
+        .split('-')
+        .next()
+        .unwrap_or(&stem)
+        .trim_end_matches(|c: char| c == ' ')
+        .to_owned();
+    base
+}
+
+pub fn install(ctx: &Context, preferred: Option<&str>) {
     let mut fonts = FontDefinitions::default();
     let files = font_files();
 
-    let mono = pick(&files, MONO_PREFERENCE);
+    // An explicitly chosen family wins; otherwise fall back to auto-detection.
+    let chosen = preferred
+        .filter(|name| !name.is_empty())
+        .and_then(|name| {
+            mono_choices()
+                .into_iter()
+                .find(|choice| choice.name == name)
+                .map(|choice| choice.path)
+        });
+    let mono = chosen.or_else(|| pick(&files, MONO_PREFERENCE));
     let mono_cjk = pick(&files, MONO_CJK_PREFERENCE).filter(|p| Some(p) != mono.as_ref());
     let sans = pick(&files, SANS_PREFERENCE);
     let sans_cjk = pick(&files, SANS_CJK_PREFERENCE)
@@ -270,6 +332,35 @@ mod tests {
             !name.contains("bold") && !name.contains("italic"),
             "picked a styled face: {name}"
         );
+    }
+
+    #[test]
+    fn mono_choices_are_unique_and_cover_the_auto_pick() {
+        let choices = mono_choices();
+        let mut names: Vec<&String> = choices.iter().map(|c| &c.name).collect();
+        let before = names.len();
+        names.sort();
+        names.dedup();
+        assert_eq!(before, names.len(), "duplicate display names");
+
+        let files = font_files();
+        if let Some(auto) = pick(&files, MONO_PREFERENCE) {
+            let auto_name = display_name(&auto);
+            assert!(
+                choices.iter().any(|choice| choice.name == auto_name),
+                "auto pick {auto_name:?} missing from {:?}",
+                names
+            );
+        }
+    }
+
+    #[test]
+    fn display_names_drop_the_weight_suffix() {
+        assert_eq!(
+            display_name(std::path::Path::new("/x/JetBrainsMonoNerdFontMono-Regular.ttf")),
+            "JetBrainsMonoNerdFontMono"
+        );
+        assert_eq!(display_name(std::path::Path::new("/x/MapleMono-NF-CN.ttf")), "MapleMono");
     }
 
     #[test]

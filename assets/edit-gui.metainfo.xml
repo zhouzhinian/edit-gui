@@ -50,6 +50,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.3.5" date="2026-12-12">
+      <description>
+        <p>Choose any monospace font from the View menu.</p>
+      </description>
+    </release>
     <release version="0.3.4" date="2026-12-12">
       <description>
         <p>Dotfiles and extension-less scripts are highlighted again.</p>
