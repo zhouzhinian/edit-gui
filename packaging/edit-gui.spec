@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           edit-gui
-Version:        0.3.1
+Version:        0.3.2
 Release:        1%{?dist}
 Summary:        Native GUI text editor inspired by Microsoft Edit
 
@@ -64,6 +64,10 @@ install -Dpm 0644 assets/%{name}.metainfo.xml %{buildroot}%{_metainfodir}/%{name
 %{_metainfodir}/%{name}.metainfo.xml
 
 %changelog
+* Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.3.2-1
+- New application artwork, used for the window icon as well as the menu entry
+- The icon is embedded in the binary, so both can no longer drift apart
+
 * Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.3.1-1
 - File picker: show dotfiles with Ctrl+H, remember the preference
 - File picker: expand a leading ~ in typed paths
