@@ -26,7 +26,7 @@ edit 是一个完整的终端应用，并没有对外提供可复用的 GUI 组�
 | 文件 | 新建/打开/保存/另存为/重新加载、最近打开、拖放文件、原子写入；文件选择器里 `Ctrl+H` 显示点文件 |
 | 编码 | 自动识别 CRLF / CR / LF 并在保存时还原，保留 UTF-8 BOM，拒绝非法 UTF-8 |
 | 查找 | 增量查找、区分大小写、全词匹配、匹配计数、命中项内联高亮、替换/全部替换 |
-| 界面 | 深色 / 浅色主题、内置文件选择器（不依赖 GTK 或 xdg-desktop-portal）、状态栏信息 |
+| 界面 | 深色 / 浅色主题、**等宽字体选择**（视图 → 字体）、内置文件选择器（不依赖 GTK 或 xdg-desktop-portal）、状态栏信息 |
 | 文档 | 关于对话框（像素字体复古风）、快捷键一览、命令行 + 截图模式 |
 
 ### 语法高亮
@@ -123,6 +123,8 @@ edit-gui [选项] [文件...]
       --open-dialog     启动时打开文件选择器
       --wrap            启动时开启自动换行
       --light / --dark  指定主题
+      --show-hidden     文件选择器显示点文件
+      --list-fonts      列出可选的等宽字体后退出
       --about           启动时打开「关于」对话框
       --shortcuts       启动时打开快捷键对话框
       --screenshot <路径>   渲染一帧保存为 PNG 后退出
@@ -168,11 +170,12 @@ src/fonts.rs       系统字体探测（等宽 + CJK 回退）与字号设置
 src/file_dialog.rs 内置文件选择器（打开 / 另存为，含覆盖确认）
 src/about.rs       复古双线框「关于」对话框（内嵌 12px 像素字体）
 src/clipboard.rs   读取系统剪贴板（菜单「粘贴」用）
-src/icon.rs        程序化绘制的应用图标
+src/icon.rs        内嵌的 PNG 图标（窗口/任务栏与菜单共用）
 src/settings.rs    ~/.config/edit-gui/settings.conf（主题/字号/最近文件）
 
 packaging/edit-gui.spec   Fedora RPM spec（依赖 vendor 进源码包，离线构建）
 packaging/make-rpm.sh     一键打包脚本
+packaging/make-icons.py   生成 16–256px 图标 + 矢量 SVG（无第三方依赖）
 assets/edit-gui.desktop   桌面菜单项
 assets/edit-gui.metainfo.xml  AppStream 元数据（软件中心展示用）
 install.sh                装机脚本（二进制 + 菜单项 + 图标）
@@ -190,7 +193,8 @@ install.sh                装机脚本（二进制 + 菜单项 + 图标）
 - **保存是原子的**：写同目录临时文件 → `fsync` → `rename`，中途断电不会留下半截文件；
   已有文件的权限位会被保留。
 - **字体是探测出来的**：启动时扫描系统字体目录，优先 JetBrains Mono / Maple Mono / Iosevka 等，
-  再挂一个 CJK 等宽字体做回退，中文路径和中文内容都不会出现豆腐块。
+  再挂一个 CJK 等宽字体做回退，中文路径和中文内容都不会出现豆腐块。扫到的等宽字体也会列进
+  「视图 → 字体」，选完写进设置文件，下次启动直接生效；`--list-fonts` 可以打印这份清单。
 - **不依赖系统对话框**，所以没有 GTK / portal 依赖，最小化的 Wayland 会话也能跑。
 - **补全不需要语言服务器**：候选直接来自当前缓冲区的标识符（按出现频率排序），所以任何语言、
   任何文件都能用；配合 `Ctrl+Space` 手动触发。
