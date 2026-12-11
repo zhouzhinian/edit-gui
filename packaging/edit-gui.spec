@@ -52,14 +52,25 @@ cargo build --release --locked --offline --bin %{name}
 %install
 install -Dpm 0755 target/release/%{name} %{buildroot}%{_bindir}/%{name}
 install -Dpm 0644 assets/%{name}.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop
-install -Dpm 0644 assets/%{name}.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{name}.png
 install -Dpm 0644 assets/%{name}.metainfo.xml %{buildroot}%{_metainfodir}/%{name}.metainfo.xml
+install -Dpm 0644 assets/%{name}.png \
+    %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{name}.png
+for size in 16 24 32 48 64 128; do
+    install -Dpm 0644 assets/icons/$size/%{name}.png \
+        %{buildroot}%{_datadir}/icons/hicolor/${size}x${size}/apps/%{name}.png
+done
 
 %files
 %license LICENSE
 %doc README.md
 %{_bindir}/%{name}
 %{_datadir}/applications/%{name}.desktop
+%{_datadir}/icons/hicolor/16x16/apps/%{name}.png
+%{_datadir}/icons/hicolor/24x24/apps/%{name}.png
+%{_datadir}/icons/hicolor/32x32/apps/%{name}.png
+%{_datadir}/icons/hicolor/48x48/apps/%{name}.png
+%{_datadir}/icons/hicolor/64x64/apps/%{name}.png
+%{_datadir}/icons/hicolor/128x128/apps/%{name}.png
 %{_datadir}/icons/hicolor/256x256/apps/%{name}.png
 %{_metainfodir}/%{name}.metainfo.xml
 
