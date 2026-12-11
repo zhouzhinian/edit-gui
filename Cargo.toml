@@ -1,0 +1,24 @@
+[package]
+name = "edit-gui"
+version = "0.1.0"
+edition = "2024"
+description = "A native GUI text editor with the soul of Microsoft Edit"
+license = "MIT"
+
+[dependencies]
+arboard = { version = "3.7", default-features = false }
+eframe = { version = "0.38.0", default-features = false, features = [
+    "clipboard",
+    "default_fonts",
+    "glow",
+    "links",
+    "wayland",
+    "x11",
+] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true
+codegen-units = 1

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>edit-gui</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>Edit GUI</name>
+  <name xml:lang="zh_CN">Edit GUI 编辑器</name>
+  <summary>A simple GUI text editor for simple needs</summary>
+  <summary xml:lang="zh_CN">简洁的桌面文本编辑器</summary>
+
+  <description>
+    <p>
+      A native desktop text editor written in Rust with egui, inspired by the
+      visual language of Microsoft Edit: a dark editing surface, a deep blue
+      menu and status bar, and a retro About dialog.
+    </p>
+    <p xml:lang="zh_CN">
+      用 Rust + egui 写的桌面文本编辑器，视觉上致敬 microsoft/edit：
+      深色编辑区、深蓝色菜单栏与状态栏、复古「关于」对话框。
+    </p>
+    <ul>
+      <li>Multiple tabs with per-tab cursor and scroll position</li>
+      <li>Syntax highlighting for 19 languages</li>
+      <li>Find and replace with inline match highlighting</li>
+      <li>Atomic saves that preserve CRLF/CR line endings and the UTF-8 BOM</li>
+      <li>Dark and light themes, configurable font size</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">edit-gui.desktop</launchable>
+  <url type="homepage">https://github.com/zhouzhinian/edit-gui</url>
+  <url type="bugtracker">https://github.com/zhouzhinian/edit-gui/issues</url>
+  <url type="vcs-browser">https://github.com/zhouzhinian/edit-gui</url>
+  <developer id="github.com.zhouzhinian">
+    <name>zhouzhinian</name>
+  </developer>
+
+  <screenshots>
+    <screenshot type="default">
+      <image type="source">https://raw.githubusercontent.com/zhouzhinian/edit-gui/main/docs/screenshot.png</image>
+      <caption>Editing Rust code with syntax highlighting</caption>
+      <caption xml:lang="zh_CN">编辑 Rust 代码，带语法高亮</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/zhouzhinian/edit-gui/main/docs/screenshot-light.png</image>
+      <caption>Light theme</caption>
+      <caption xml:lang="zh_CN">浅色主题</caption>
+    </screenshot>
+  </screenshots>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-12">
+      <description>
+        <p>First release: tabs, syntax highlighting, find/replace, themes.</p>
+      </description>
+    </release>
+  </releases>
+
+  <content_rating type="oars-1.1"/>
+
+  <categories>
+    <category>Utility</category>
+    <category>TextEditor</category>
+  </categories>
+
+  <keywords>
+    <keyword>text</keyword>
+    <keyword>editor</keyword>
+    <keyword>code</keyword>
+    <keyword>rust</keyword>
+  </keywords>
+</component>

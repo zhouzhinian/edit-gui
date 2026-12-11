@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Edit GUI
+GenericName=Text Editor
+Comment=A simple GUI text editor for simple needs
+Comment[zh_CN]=简洁的桌面文本编辑器
+Exec=edit-gui %F
+Icon=edit-gui
+Terminal=false
+Categories=Utility;TextEditor;
+Keywords=text;editor;code;rust;
+MimeType=text/plain;text/markdown;application/json;application/x-toml;inode/x-empty;
+StartupNotify=true
+StartupWMClass=edit-gui
