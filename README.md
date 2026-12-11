@@ -145,6 +145,13 @@ edit-gui [选项] [文件...]
 | --- | --- |
 | ![文件选择器](docs/screenshot-hidden.png) | ![关于](docs/screenshot-about.png) |
 
+### 图标
+
+图标由 `packaging/make-icons.py` 用距离场生成，随包提供 16–256px 七个尺寸；
+32px 以下换成简化的 `>_` 标记，避免文字缩成一条色带。
+
+![图标尺寸](docs/screenshot-icon.png)
+
 ## 代码结构
 
 ```
