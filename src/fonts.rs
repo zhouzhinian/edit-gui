@@ -116,7 +116,7 @@ pub fn mono_choices() -> Vec<FontChoice> {
             path: path.clone(),
         });
     }
-    choices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    choices.sort_by_key(|choice| choice.name.to_lowercase());
     choices
 }
 
@@ -126,13 +126,12 @@ pub fn display_name(path: &std::path::Path) -> String {
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let base = stem
+    stem
         .split('-')
         .next()
         .unwrap_or(&stem)
-        .trim_end_matches(|c: char| c == ' ')
-        .to_owned();
-    base
+        .trim_end_matches(' ')
+        .to_owned()
 }
 
 pub fn install(ctx: &Context, preferred: Option<&str>) {

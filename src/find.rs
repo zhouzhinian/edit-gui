@@ -7,19 +7,10 @@
 
 use std::ops::Range;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FindOptions {
     pub case_sensitive: bool,
     pub whole_word: bool,
-}
-
-impl Default for FindOptions {
-    fn default() -> Self {
-        Self {
-            case_sensitive: false,
-            whole_word: false,
-        }
-    }
 }
 
 pub fn is_word_char(c: char) -> bool {

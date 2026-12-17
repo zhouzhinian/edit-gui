@@ -89,6 +89,7 @@ enum Dialog {
     Confirm { pending: Pending, message: String },
 }
 
+#[derive(Default)]
 pub struct LaunchOptions {
     pub files: Vec<PathBuf>,
     pub screenshot: Option<PathBuf>,
@@ -104,27 +105,6 @@ pub struct LaunchOptions {
     pub show_completion: bool,
     pub show_multi: bool,
     pub show_hidden: bool,
-}
-
-impl Default for LaunchOptions {
-    fn default() -> Self {
-        Self {
-            files: Vec::new(),
-            screenshot: None,
-            demo: false,
-            open_find: false,
-            find_replace: false,
-            open_file_dialog: false,
-            welcome: false,
-            about: false,
-            shortcuts: false,
-            wrap: false,
-            light: false,
-            show_completion: false,
-            show_multi: false,
-            show_hidden: false,
-        }
-    }
 }
 
 pub struct EditApp {
@@ -1023,10 +1003,8 @@ impl EditApp {
             return;
         }
 
-        if other_key {
-            if let Some(tab) = self.tabs.get_mut(self.active) {
-                tab.multi.clear();
-            }
+        if other_key && let Some(tab) = self.tabs.get_mut(self.active) {
+            tab.multi.clear();
         }
     }
 
@@ -1280,10 +1258,11 @@ impl EditApp {
                 if hit(Modifiers::NONE, Key::Escape) {
                     self.completion.close();
                 }
-                if hit(Modifiers::NONE, Key::Enter) || hit(Modifiers::NONE, Key::Tab) {
-                    if let Some(item) = self.completion.items.get(self.completion.selected).cloned() {
-                        actions.push(Action::AcceptCompletion(item));
-                    }
+                if (hit(Modifiers::NONE, Key::Enter) || hit(Modifiers::NONE, Key::Tab))
+                    && let Some(item) =
+                        self.completion.items.get(self.completion.selected).cloned()
+                {
+                    actions.push(Action::AcceptCompletion(item));
                 }
             }
 
@@ -1389,13 +1368,13 @@ impl EditApp {
         let font = fonts::ui_font(13.2);
 
         let mut x = rect.left() + 8.0;
-        for index in 0..tab_count {
+        for (index, tab) in self.tabs.iter().enumerate() {
             let tab_rect =
                 Rect::from_min_size(Pos2::new(x, rect.top() + 6.0), Vec2::new(per_tab, tab_height));
             let is_active = index == active;
-            let title = self.tabs[index].title();
-            let dirty = self.tabs[index].dirty();
-            let tab_key = self.tabs[index].id;
+            let title = tab.title();
+            let dirty = tab.dirty();
+            let tab_key = tab.id;
 
             let response = ui.interact(tab_rect, Id::unique(("tab", tab_key)), Sense::click());
             if response.hovered() {
@@ -3107,6 +3086,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::single_range_in_vec_init)]
     fn multi_delete_grows_right_and_clamps() {
         let text = "abcd";
         let spans = multi_edit_spans(text, &[0..1, 2..3], &MultiEdit::Delete);
@@ -3116,6 +3096,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::single_range_in_vec_init)]
     fn multi_spans_are_clamped_and_rounded_to_char_boundaries() {
         let text = "中文";
         // Stale range from an older, longer buffer.

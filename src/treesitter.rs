@@ -303,14 +303,15 @@ fn classify_leaf(kind: &str, text: &[u8], lang: Language) -> Option<TokenKind> {
     ) {
         return Some(TokenKind::Keyword);
     }
-    if !text.is_empty() && text.chars().count() <= 16 {
-        if crate::syntax::is_keyword(lang, text) || crate::syntax::is_type(lang, text) {
-            return Some(if crate::syntax::is_type(lang, text) {
-                TokenKind::TypeName
-            } else {
-                TokenKind::Keyword
-            });
-        }
+    if !text.is_empty()
+        && text.chars().count() <= 16
+        && (crate::syntax::is_keyword(lang, text) || crate::syntax::is_type(lang, text))
+    {
+        return Some(if crate::syntax::is_type(lang, text) {
+            TokenKind::TypeName
+        } else {
+            TokenKind::Keyword
+        });
     }
     if is_operator_text(text) {
         return Some(TokenKind::Operator);

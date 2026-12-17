@@ -1039,6 +1039,7 @@ pub fn token_color(kind: TokenKind, pal: &Palette) -> Color32 {
 
 /// Build the [`LayoutJob`] for a buffer: syntax colours, search-highlight
 /// backgrounds and a monospace font, wrapped at `wrap_width`.
+#[allow(clippy::too_many_arguments)]
 pub fn layout_job(
     text: &str,
     spans: &[Span],
