@@ -24,7 +24,7 @@
       <li>Syntax highlighting for 21 languages</li>
       <li>Find and replace with inline match highlighting</li>
       <li>Atomic saves that preserve CRLF/CR line endings and the UTF-8 BOM</li>
-      <li>Dark and light themes, configurable font size</li>
+      <li>Dark and light themes, configurable monospace font and size</li>
     </ul>
   </description>
 
@@ -53,10 +53,6 @@
     <release version="0.3.5" date="2026-12-12">
       <description>
         <p>Choose any monospace font from the View menu.</p>
-      </description>
-    </release>
-    <release version="0.3.4" date="2026-12-12">
-      <description>
         <p>Dotfiles and extension-less scripts are highlighted again.</p>
       </description>
     </release>

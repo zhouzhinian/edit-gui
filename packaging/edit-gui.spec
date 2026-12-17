@@ -30,16 +30,16 @@ feel like Microsoft Edit — dark editing surface, deep blue menu and status bar
 retro About dialog — while being a normal windowed application.
 
 Features include multiple tabs, syntax highlighting for 21 languages, find and
-replace with inline match highlighting, dark and light themes, atomic saves that
-preserve CRLF line endings and the UTF-8 BOM, and a built-in file picker that
-does not depend on GTK or xdg-desktop-portal.
+replace with inline match highlighting, dark and light themes, a configurable
+monospace font, atomic saves that preserve CRLF line endings and the UTF-8 BOM,
+and a built-in file picker that does not depend on GTK or xdg-desktop-portal.
 
 %description -l zh_CN
 Edit GUI 是用 Rust + egui 写的桌面文本编辑器，视觉上致敬 microsoft/edit：
 深色编辑区、深蓝色菜单栏与状态栏、复古「关于」对话框。
 
 支持多标签页、21 种语言的语法高亮、带内联高亮的查找替换、深色/浅色主题、
-保留 CRLF 换行与 UTF-8 BOM 的原子保存，以及不依赖 GTK 的內置文件选择器。
+可配置的等宽字体、保留 CRLF 换行与 UTF-8 BOM 的原子保存，以及不依赖 GTK 的内置文件选择器。
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -83,8 +83,6 @@ done
 * Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.3.5-1
 - View -> 字体: pick any monospace family found on the system, remembered in
   the settings file; --list-fonts prints the candidates
-
-* Sat Dec 12 2026 zhouzhinian <zhou_zhinian@163.com> - 0.3.4-1
 - Recognise dotfiles (.bashrc, .zshrc, .profile, PKGBUILD, ...) and scripts by
   their #! line, instead of opening them as plain text
 

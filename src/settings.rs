@@ -1,5 +1,6 @@
 //! Tiny `key = value` settings file, so the editor keeps its theme, font size,
-//! recent files and last directory between runs without extra dependencies.
+//! font family, recent files and last directory between runs without extra
+//! dependencies.
 
 use std::path::{Path, PathBuf};
 

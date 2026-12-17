@@ -5,7 +5,7 @@
 microsoft/edit 本身是终端里的 TUI 程序（很好用，但只能在终端里用）。这个项目保留了它的视觉语言
 ——深蓝色的菜单栏与状态栏、深色编辑区、DOS 风格的「关于」对话框——同时给你一个真正能双击打开的窗口。
 
-> Fedora 安装包：见 [Releases](https://github.com/zhouzhinian/edit-gui/releases)（`edit-gui-0.1.0-1.fc45.x86_64.rpm`）。
+> Fedora 安装包：见 [Releases](https://github.com/zhouzhinian/edit-gui/releases)（`edit-gui-0.3.5-1.fc45.x86_64.rpm`）。
 
 ![主界面](docs/screenshot.png)
 
@@ -62,7 +62,7 @@ edit 是一个完整的终端应用，并没有对外提供可复用的 GUI 组�
 
 ## 构建与运行
 
-需要 Rust 工具链（edition 2024，1.85+）和 OpenGL/Wayland 或 X11 运行库。Fedora 上：
+需要 Rust 工具链（edition 2024，Rust 1.95+）和 OpenGL/Wayland 或 X11 运行库。Fedora 上：
 
 ```bash
 sudo dnf install libxkbcommon mesa-libGL
@@ -75,7 +75,7 @@ cargo run --release -- README.md        # 打开文件（不存在的路径会�
 cargo run --release -- a.rs b.toml      # 多个标签页
 ```
 
-首次构建需要联网下载依赖（`eframe` / `egui`、`image`、`arboard`）。
+首次构建需要联网下载依赖（`eframe` / `egui`、`tree-sitter` 及各语言语法、`image`、`arboard`）。
 
 ### 安装到桌面菜单
 
@@ -92,11 +92,11 @@ cargo run --release -- a.rs b.toml      # 多个标签页
 后也会出现在 `dist/`）：
 
 ```bash
-sudo dnf install ./edit-gui-0.1.0-1.fc45.x86_64.rpm
+sudo dnf install ./edit-gui-0.3.5-1.fc45.x86_64.rpm
 ```
 
 包是用本地密钥之外的普通 `rpmbuild` 构建的、没有签名；如果 dnf 提示签名问题，可以
-`sudo rpm -ivh ./edit-gui-0.1.0-1.fc45.x86_64.rpm` 安装。
+`sudo rpm -ivh ./edit-gui-0.3.5-1.fc45.x86_64.rpm` 安装。
 
 安装后 `/usr/bin/edit-gui` 可用，应用菜单里也会出现「Edit GUI」。
 
@@ -166,12 +166,12 @@ src/treesitter.rs  tree-sitter 语法树高亮（9 种语言，按节点类型�
 src/completion.rs  单词补全候选与 Ctrl+D 的单词/匹配查找
 src/find.rs        查找/替换（区分大小写、全词、Unicode 偏移）
 src/theme.rs       深/浅两套配色 + egui 样式
-src/fonts.rs       系统字体探测（等宽 + CJK 回退）与字号设置
+src/fonts.rs       系统字体探测（等宽 + CJK 回退）、字号与字体族设置
 src/file_dialog.rs 内置文件选择器（打开 / 另存为，含覆盖确认）
 src/about.rs       复古双线框「关于」对话框（内嵌 12px 像素字体）
 src/clipboard.rs   读取系统剪贴板（菜单「粘贴」用）
 src/icon.rs        内嵌的 PNG 图标（窗口/任务栏与菜单共用）
-src/settings.rs    ~/.config/edit-gui/settings.conf（主题/字号/最近文件）
+src/settings.rs    ~/.config/edit-gui/settings.conf（主题/字号/字体族/最近文件）
 
 packaging/edit-gui.spec   Fedora RPM spec（依赖 vendor 进源码包，离线构建）
 packaging/make-rpm.sh     一键打包脚本
